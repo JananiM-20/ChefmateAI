@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { fetchMe, type MeResponse } from "@/lib/api/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -8,7 +9,51 @@ export interface AuthenticatedMeResult {
   userEmail: string | null;
 }
 
+function formatBackendFetchError(err: unknown): string {
+  if (!(err instanceof Error)) {
+    return "Unable to load profile from FastAPI backend.";
+  }
+
+  const cause = err.cause as
+    | {
+        code?: string;
+        address?: string;
+        port?: number;
+        message?: string;
+        errors?: Array<{ code?: string; address?: string; port?: number }>;
+      }
+    | undefined;
+
+  if (cause?.code) {
+    const endpoint =
+      cause.address && cause.port ? ` ${cause.address}:${cause.port}` : "";
+    return `${err.message} (${cause.code}${endpoint})`;
+  }
+
+  if (Array.isArray(cause?.errors) && cause.errors.length > 0) {
+    const details = cause.errors
+      .map((item) =>
+        item.code
+          ? `${item.code}${item.address && item.port ? ` ${item.address}:${item.port}` : ""}`
+          : null
+      )
+      .filter(Boolean)
+      .join(", ");
+    if (details) {
+      return `${err.message} (${details})`;
+    }
+  }
+
+  if (cause?.message) {
+    return `${err.message} (${cause.message})`;
+  }
+
+  return err.message;
+}
+
 export async function requireAuthenticatedMe(): Promise<AuthenticatedMeResult> {
+  await connection();
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     redirect("/login?config=missing");
@@ -41,10 +86,7 @@ export async function requireAuthenticatedMe(): Promise<AuthenticatedMeResult> {
   } catch (err: unknown) {
     return {
       me: null,
-      backendError:
-        err instanceof Error
-          ? err.message
-          : "Unable to load profile from FastAPI backend.",
+      backendError: formatBackendFetchError(err),
       userEmail: user.email ?? null,
     };
   }

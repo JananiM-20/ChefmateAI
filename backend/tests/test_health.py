@@ -5,7 +5,9 @@ from app.main import create_app
 
 
 def test_health_endpoint_returns_ok() -> None:
-    app = create_app(Settings(app_env="test", cors_origins="http://localhost:3000"))
+    app = create_app(
+        Settings(_env_file=None, app_env="test", cors_origins="http://localhost:3000")
+    )
     client = TestClient(app)
 
     response = client.get("/api/v1/health")
@@ -17,6 +19,7 @@ def test_health_endpoint_returns_ok() -> None:
     assert data["environment"] == "test"
     assert data["integrations_configured"] == {
         "supabase": False,
+        "groq": False,
         "gemini": False,
         "qdrant": False,
         "usda_fdc": False,

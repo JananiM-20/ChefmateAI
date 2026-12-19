@@ -1,4 +1,4 @@
-import { env } from "@/lib/env";
+import { getApiBaseUrl } from "@/lib/env";
 
 export type SkillLevel = "beginner" | "intermediate" | "advanced";
 
@@ -55,7 +55,7 @@ async function apiRequest<T>(
   accessToken: string,
   options?: RequestInit
 ): Promise<T> {
-  const response = await fetch(`${env.apiBaseUrl}${path}`, {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
     ...options,
     headers: {
       Accept: "application/json",

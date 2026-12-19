@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 class SupabaseRestClient:
-    """Async Supabase PostgREST client executing queries with the user's RLS JWT."""
+    """Async Supabase PostgREST and Storage client using the user's RLS JWT."""
 
     def __init__(
         self,
@@ -25,19 +25,30 @@ class SupabaseRestClient:
         # Prefer anon key for user-JWT RLS calls; fallback to service key only if anon is unset.
         return self._settings.supabase_anon_key or self._settings.supabase_service_role_key
 
-    def _ensure_configured(self) -> str:
+    def _base_supabase_url(self) -> str:
         if not self._settings.supabase_url or not self._api_key:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Supabase integration is not configured on the backend.",
             )
-        return f"{self._settings.supabase_url.rstrip('/')}/rest/v1"
+        return self._settings.supabase_url.rstrip("/")
 
-    def _headers(self, user_token: str, extra: dict[str, str] | None = None) -> dict[str, str]:
+    def _rest_url(self) -> str:
+        return f"{self._base_supabase_url()}/rest/v1"
+
+    def _storage_url(self) -> str:
+        return f"{self._base_supabase_url()}/storage/v1"
+
+    def _headers(
+        self,
+        user_token: str,
+        content_type: str = "application/json",
+        extra: dict[str, str] | None = None,
+    ) -> dict[str, str]:
         headers = {
             "apikey": self._api_key,
             "Authorization": f"Bearer {user_token}",
-            "Content-Type": "application/json",
+            "Content-Type": content_type,
             "Accept": "application/json",
         }
         if extra:
@@ -50,17 +61,55 @@ class SupabaseRestClient:
         filters: dict[str, str],
         user_token: str,
     ) -> dict[str, Any] | None:
-        base_url = self._ensure_configured()
-        params = {"select": "*", **{k: f"eq.{v}" for k, v in filters.items()}, "limit": "1"}
+        rows = await self.select_many(table, filters=filters, limit=1, user_token=user_token)
+        return rows[0] if rows else None
+
+    async def select_many(
+        self,
+        table: str,
+        filters: dict[str, str],
+        user_token: str,
+        order_by: str | None = None,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        rest_url = self._rest_url()
+        params: dict[str, str] = {
+            "select": "*",
+            **{k: f"eq.{v}" for k, v in filters.items()},
+            "limit": str(limit),
+        }
+        if order_by:
+            params["order"] = order_by
         async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
             response = await client.get(
-                f"{base_url}/{table}",
+                f"{rest_url}/{table}",
                 params=params,
                 headers=self._headers(user_token),
             )
         self._raise_for_upstream_error(response, table)
+        return list(response.json())
+
+    async def insert_one(
+        self,
+        table: str,
+        payload: dict[str, Any],
+        user_token: str,
+    ) -> dict[str, Any]:
+        rest_url = self._rest_url()
+        async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
+            response = await client.post(
+                f"{rest_url}/{table}",
+                json=payload,
+                headers=self._headers(user_token, extra={"Prefer": "return=representation"}),
+            )
+        self._raise_for_upstream_error(response, table)
         rows = response.json()
-        return rows[0] if rows else None
+        if not rows:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Supabase returned an empty response for {table}.",
+            )
+        return rows[0]
 
     async def upsert_one(
         self,
@@ -69,10 +118,10 @@ class SupabaseRestClient:
         on_conflict: str,
         user_token: str,
     ) -> dict[str, Any]:
-        base_url = self._ensure_configured()
+        rest_url = self._rest_url()
         async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
             response = await client.post(
-                f"{base_url}/{table}",
+                f"{rest_url}/{table}",
                 params={"on_conflict": on_conflict},
                 json=payload,
                 headers=self._headers(
@@ -89,6 +138,65 @@ class SupabaseRestClient:
             )
         return rows[0]
 
+    async def select_one_admin(
+        self,
+        table: str,
+        filters: dict[str, str],
+    ) -> dict[str, Any] | None:
+        """Select a single row using the backend service-role key (e.g., shared cache)."""
+        service_key = self._settings.supabase_service_role_key
+        if not self._settings.supabase_url or not service_key:
+            return None
+        rest_url = f"{self._settings.supabase_url.rstrip('/')}/rest/v1"
+        params = {"select": "*", **{k: f"eq.{v}" for k, v in filters.items()}, "limit": "1"}
+        headers = {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Accept": "application/json",
+        }
+        async with httpx.AsyncClient(transport=self._transport, timeout=6.0) as client:
+            response = await client.get(f"{rest_url}/{table}", params=params, headers=headers)
+        if not response.is_success:
+            logger.warning(
+                "Supabase admin select failed on %s (%s)", table, response.status_code
+            )
+            return None
+        rows = response.json()
+        return rows[0] if rows else None
+
+    async def upsert_one_admin(
+        self,
+        table: str,
+        payload: dict[str, Any],
+        on_conflict: str,
+    ) -> dict[str, Any] | None:
+        """Upsert a row using the backend service-role key (e.g., nutrition_cache)."""
+        service_key = self._settings.supabase_service_role_key
+        if not self._settings.supabase_url or not service_key:
+            return None
+        rest_url = f"{self._settings.supabase_url.rstrip('/')}/rest/v1"
+        headers = {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=representation",
+        }
+        async with httpx.AsyncClient(transport=self._transport, timeout=6.0) as client:
+            response = await client.post(
+                f"{rest_url}/{table}",
+                params={"on_conflict": on_conflict},
+                json=payload,
+                headers=headers,
+            )
+        if not response.is_success:
+            logger.warning(
+                "Supabase admin upsert failed on %s (%s)", table, response.status_code
+            )
+            return None
+        rows = response.json()
+        return rows[0] if rows else None
+
     async def update_one(
         self,
         table: str,
@@ -96,11 +204,11 @@ class SupabaseRestClient:
         payload: dict[str, Any],
         user_token: str,
     ) -> dict[str, Any] | None:
-        base_url = self._ensure_configured()
+        rest_url = self._rest_url()
         params = {k: f"eq.{v}" for k, v in filters.items()}
         async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
             response = await client.patch(
-                f"{base_url}/{table}",
+                f"{rest_url}/{table}",
                 params=params,
                 json=payload,
                 headers=self._headers(user_token, extra={"Prefer": "return=representation"}),
@@ -109,8 +217,60 @@ class SupabaseRestClient:
         rows = response.json()
         return rows[0] if rows else None
 
+    async def upload_storage_object(
+        self,
+        bucket: str,
+        object_path: str,
+        data: bytes,
+        content_type: str,
+        user_token: str,
+    ) -> str:
+        storage_url = self._storage_url()
+        clean_path = object_path.lstrip("/")
+        async with httpx.AsyncClient(transport=self._transport, timeout=20.0) as client:
+            response = await client.post(
+                f"{storage_url}/object/{bucket}/{clean_path}",
+                content=data,
+                headers=self._headers(
+                    user_token,
+                    content_type=content_type,
+                    extra={"x-upsert": "true"},
+                ),
+            )
+        self._raise_for_upstream_error(response, f"storage:{bucket}")
+        return clean_path
+
+    async def create_signed_url(
+        self,
+        bucket: str,
+        object_path: str,
+        expires_in: int,
+        user_token: str,
+    ) -> str:
+        storage_url = self._storage_url()
+        clean_path = object_path.lstrip("/")
+        async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
+            response = await client.post(
+                f"{storage_url}/object/sign/{bucket}/{clean_path}",
+                json={"expiresIn": expires_in},
+                headers=self._headers(user_token),
+            )
+        self._raise_for_upstream_error(response, f"storage-sign:{bucket}")
+        data = response.json()
+        signed_path = data.get("signedURL") or data.get("signedUrl")
+        if not isinstance(signed_path, str) or not signed_path:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Supabase storage did not return a signed URL.",
+            )
+        if signed_path.startswith("http://") or signed_path.startswith("https://"):
+            return signed_path
+        if signed_path.startswith("/storage/v1"):
+            return f"{self._base_supabase_url()}{signed_path}"
+        return f"{storage_url}{signed_path if signed_path.startswith('/') else '/' + signed_path}"
+
     @staticmethod
-    def _raise_for_upstream_error(response: httpx.Response, table: str) -> None:
+    def _raise_for_upstream_error(response: httpx.Response, target: str) -> None:
         if response.is_success:
             return
         if response.status_code in (401, 403):
@@ -119,8 +279,8 @@ class SupabaseRestClient:
                 detail="Not authorized to access this resource.",
             )
         logger.error(
-            "Supabase PostgREST error on %s (%s): %s",
-            table,
+            "Supabase upstream error on %s (%s): %s",
+            target,
             response.status_code,
             response.text,
         )

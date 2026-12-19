@@ -32,7 +32,12 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = ""
     database_url: str = ""
 
-    # Google Gemini (configured in Phase 2+)
+    # Groq (Phase 2 Vision + Recipe Generation)
+    groq_api_key: str = ""
+    groq_vision_model: str = "qwen/qwen3.8-27b"
+    groq_recipe_model: str = "qwen/qwen3.8-27b"
+
+    # Google Gemini (Legacy/Optional)
     gemini_api_key: str = ""
     gemini_vision_model: str = "gemini-4-hydrogen"
     gemini_recipe_model: str = "gemini-4-hydrogen"
@@ -71,6 +76,7 @@ class Settings(BaseSettings):
             "supabase": bool(
                 self.supabase_url and (self.supabase_anon_key or self.supabase_service_role_key)
             ),
+            "groq": bool(self.groq_api_key),
             "gemini": bool(self.gemini_api_key),
             "qdrant": bool(self.qdrant_url),
             "usda_fdc": bool(self.usda_fdc_api_key),

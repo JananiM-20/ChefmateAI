@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Annotated
@@ -10,7 +11,10 @@ from jwt import PyJWKClient
 
 from app.core.config import Settings, get_settings
 
+logger = logging.getLogger(__name__)
+
 ALLOWED_JWT_ALGORITHMS = {"HS256", "ES256", "RS256"}
+JWT_CLOCK_SKEW_LEEWAY_SECONDS = 180
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -39,6 +43,7 @@ def verify_supabase_jwt(
     try:
         header = jwt.get_unverified_header(token)
     except jwt.InvalidTokenError as exc:
+        logger.warning("JWT header parsing failed (%s): %s", type(exc).__name__, exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token.",
@@ -46,10 +51,15 @@ def verify_supabase_jwt(
 
     alg = header.get("alg")
     if alg not in ALLOWED_JWT_ALGORITHMS:
+        logger.warning("Rejected JWT with unsupported algorithm alg=%r", alg)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Unsupported authentication token algorithm.",
         )
+
+    expected_issuer = (
+        f"{settings.supabase_url.rstrip('/')}/auth/v1" if settings.supabase_url else None
+    )
 
     try:
         if alg == "HS256":
@@ -63,6 +73,8 @@ def verify_supabase_jwt(
                 settings.supabase_jwt_secret,
                 algorithms=["HS256"],
                 audience="authenticated",
+                issuer=expected_issuer,
+                leeway=JWT_CLOCK_SKEW_LEEWAY_SECONDS,
             )
         else:
             if not settings.supabase_url and jwks_client is None:
@@ -79,13 +91,41 @@ def verify_supabase_jwt(
                 signing_key.key,
                 algorithms=[alg],
                 audience="authenticated",
+                issuer=expected_issuer,
+                leeway=JWT_CLOCK_SKEW_LEEWAY_SECONDS,
             )
     except jwt.ExpiredSignatureError as exc:
+        logger.info("Rejected expired JWT alg=%s kid=%s", alg, header.get("kid"))
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication token has expired.",
         ) from exc
+    except jwt.PyJWKClientConnectionError as exc:
+        logger.error("Failed to fetch Supabase JWKS (%s): %s", type(exc).__name__, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to reach authentication signing keys.",
+        ) from exc
+    except jwt.PyJWKClientError as exc:
+        logger.warning(
+            "JWKS key lookup failed alg=%s kid=%s (%s): %s",
+            alg,
+            header.get("kid"),
+            type(exc).__name__,
+            exc,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication token.",
+        ) from exc
     except jwt.InvalidTokenError as exc:
+        logger.warning(
+            "JWT validation failed alg=%s kid=%s (%s): %s",
+            alg,
+            header.get("kid"),
+            type(exc).__name__,
+            exc,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token.",

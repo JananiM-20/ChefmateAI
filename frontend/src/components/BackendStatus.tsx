@@ -32,10 +32,10 @@ export function BackendStatus() {
   }, []);
 
   return (
-    <section className="rounded border border-zinc-300 p-4 text-sm">
+    <section className="rounded-lg border border-[#E7DFD3] bg-white p-4 text-sm text-[#1F1D1A]">
       <h2 className="font-semibold">Backend Health ({env.apiBaseUrl})</h2>
       {result.state === "loading" && (
-        <p className="mt-2 text-zinc-600">Checking /api/v1/health...</p>
+        <p className="mt-2 text-[#5C554C]">Checking /api/v1/health...</p>
       )}
       {result.state === "error" && (
         <p className="mt-2 text-red-700">
@@ -48,7 +48,7 @@ export function BackendStatus() {
             Status: {result.data.status} ({result.data.service} v
             {result.data.version}, {result.data.environment})
           </p>
-          <p className="text-zinc-600">
+          <p className="text-[#5C554C]">
             Configured integrations:{" "}
             {Object.entries(result.data.integrations_configured)
               .map(([key, configured]) => `${key}=${configured ? "yes" : "no"}`)

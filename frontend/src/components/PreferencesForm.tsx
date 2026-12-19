@@ -160,7 +160,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 rounded border border-zinc-300 p-6">
+    <form onSubmit={handleSubmit} className="space-y-6 rounded-lg border border-[#E7DFD3] bg-white p-6 text-[#1F1D1A] shadow-xs">
       {error && (
         <p className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
           {error}
@@ -313,7 +313,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
       <button
         type="submit"
         disabled={saving}
-        className="rounded bg-zinc-900 px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+        className="rounded bg-[#C2592B] px-5 py-2 text-sm font-medium text-white hover:bg-[#A6471E] disabled:opacity-50"
       >
         {saving
           ? "Saving..."

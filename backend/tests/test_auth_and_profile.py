@@ -5,7 +5,7 @@ from uuid import uuid4
 import httpx
 import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
@@ -13,6 +13,7 @@ from app.db.supabase_rest import SupabaseRestClient
 from app.main import create_app
 
 TEST_JWT_SECRET = "test-supabase-jwt-secret-at-least-32-bytes"
+TEST_ISSUER = "https://example.supabase.co/auth/v1"
 
 
 def make_hs256_token(
@@ -20,7 +21,9 @@ def make_hs256_token(
     email: str = "user@example.com",
     secret: str = TEST_JWT_SECRET,
     exp_delta: timedelta = timedelta(minutes=15),
+    iat_delta: timedelta = timedelta(seconds=0),
     aud: str = "authenticated",
+    iss: str = TEST_ISSUER,
 ) -> str:
     now = datetime.now(UTC)
     payload = {
@@ -28,7 +31,8 @@ def make_hs256_token(
         "email": email,
         "role": "authenticated",
         "aud": aud,
-        "iat": int(now.timestamp()),
+        "iss": iss,
+        "iat": int((now + iat_delta).timestamp()),
         "exp": int((now + exp_delta).timestamp()),
     }
     return jwt.encode(payload, secret, algorithm="HS256")
@@ -145,6 +149,7 @@ def test_jwks_rs256_verification_succeeds() -> None:
             "email": "jwks@example.com",
             "role": "authenticated",
             "aud": "authenticated",
+            "iss": TEST_ISSUER,
             "iat": int(now.timestamp()),
             "exp": int((now + timedelta(minutes=10)).timestamp()),
         },
@@ -153,7 +158,7 @@ def test_jwks_rs256_verification_succeeds() -> None:
         headers={"kid": "test-kid"},
     )
 
-    settings = Settings(app_env="test", supabase_url="https://example.supabase.co")
+    settings = Settings(_env_file=None, app_env="test", supabase_url="https://example.supabase.co")
     app = create_app(settings)
     app.state.jwks_client = SimpleNamespace(
         get_signing_key_from_jwt=lambda _tok: SimpleNamespace(key=public_key)
@@ -172,6 +177,98 @@ def test_jwks_rs256_verification_succeeds() -> None:
     response = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     assert response.json()["profile"]["id"] == user_id
+
+
+def test_jwks_es256_with_moderate_clock_skew_succeeds() -> None:
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    public_key = private_key.public_key()
+    user_id = str(uuid4())
+    now = datetime.now(UTC)
+    # Simulate server clock 90s ahead of local machine clock
+    token = jwt.encode(
+        {
+            "sub": user_id,
+            "email": "es256@example.com",
+            "role": "authenticated",
+            "aud": "authenticated",
+            "iss": TEST_ISSUER,
+            "iat": int((now + timedelta(seconds=90)).timestamp()),
+            "exp": int((now + timedelta(minutes=60)).timestamp()),
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "ec-kid"},
+    )
+
+    settings = Settings(_env_file=None, app_env="test", supabase_url="https://example.supabase.co")
+    app = create_app(settings)
+    app.state.jwks_client = SimpleNamespace(
+        get_signing_key_from_jwt=lambda _tok: SimpleNamespace(key=public_key)
+    )
+
+    class EsTokenStore(InMemoryRlsStore):
+        def _uid_from_token(self, user_token: str) -> str:
+            claims = jwt.decode(
+                user_token,
+                public_key,
+                algorithms=["ES256"],
+                audience="authenticated",
+                leeway=180,
+            )
+            return str(claims["sub"])
+
+    app.state.supabase_store = EsTokenStore()
+    client = TestClient(app)
+
+    response = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.json()["profile"]["id"] == user_id
+
+
+def test_rejects_excessive_future_iat_wrong_issuer_and_jwks_connection_error() -> None:
+    client, _ = build_test_app()
+    user_id = str(uuid4())
+
+    # Future iat beyond 180s leeway must still be rejected
+    too_future = make_hs256_token(user_id, iat_delta=timedelta(minutes=10))
+    assert (
+        client.get("/api/v1/me", headers={"Authorization": f"Bearer {too_future}"}).status_code
+        == 401
+    )
+
+    # Wrong issuer must be rejected
+    wrong_iss = make_hs256_token(user_id, iss="https://other-project.supabase.co/auth/v1")
+    assert (
+        client.get("/api/v1/me", headers={"Authorization": f"Bearer {wrong_iss}"}).status_code
+        == 401
+    )
+
+    # JWKS connection failure maps cleanly to 503 instead of 500
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    es_token = jwt.encode(
+        {
+            "sub": user_id,
+            "aud": "authenticated",
+            "iss": TEST_ISSUER,
+            "iat": int(datetime.now(UTC).timestamp()),
+            "exp": int((datetime.now(UTC) + timedelta(minutes=10)).timestamp()),
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "ec-kid"},
+    )
+    settings = Settings(_env_file=None, app_env="test", supabase_url="https://example.supabase.co")
+    app = create_app(settings)
+
+    def raise_conn_err(_tok: str) -> None:
+        raise jwt.PyJWKClientConnectionError("network error")
+
+    app.state.jwks_client = SimpleNamespace(get_signing_key_from_jwt=raise_conn_err)
+    jwks_client = TestClient(app)
+    assert (
+        jwks_client.get("/api/v1/me", headers={"Authorization": f"Bearer {es_token}"}).status_code
+        == 503
+    )
 
 
 def test_onboarding_and_preferences_persistence_and_isolation() -> None:

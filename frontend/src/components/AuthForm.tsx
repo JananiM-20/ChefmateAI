@@ -126,9 +126,9 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-6 rounded border border-zinc-300 p-6">
+    <div className="mx-auto w-full max-w-md space-y-6 rounded-lg border border-[#E7DFD3] bg-white p-6 text-[#1F1D1A] shadow-xs">
       <div className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+        <p className="text-xs font-medium uppercase tracking-wider text-[#C2592B]">
           Chefora
         </p>
         <h1 className="text-xl font-semibold">
@@ -211,7 +211,7 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="w-full rounded bg-[#C2592B] px-4 py-2 text-sm font-medium text-white hover:bg-[#A6471E] disabled:opacity-50"
         >
           {loading
             ? "Please wait..."

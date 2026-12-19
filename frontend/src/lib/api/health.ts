@@ -6,12 +6,7 @@ export interface HealthResponse {
   version: string;
   environment: string;
   timestamp: string;
-  integrations_configured: {
-    supabase: boolean;
-    gemini: boolean;
-    qdrant: boolean;
-    usda_fdc: boolean;
-  };
+  integrations_configured: Record<string, boolean>;
 }
 
 export async function fetchBackendHealth(): Promise<HealthResponse> {

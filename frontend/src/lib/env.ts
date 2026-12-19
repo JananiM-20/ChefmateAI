@@ -7,6 +7,26 @@ export const env = {
   googleOAuthEnabled: process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === "true",
 } as const;
 
+export function getApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    return env.apiBaseUrl;
+  }
+
+  const internalUrl = process.env.API_INTERNAL_BASE_URL?.trim().replace(
+    /\/+$/,
+    ""
+  );
+  if (internalUrl) {
+    return internalUrl;
+  }
+
+  // On Windows Node.js, localhost can resolve to IPv6 ::1 while uvicorn binds 127.0.0.1.
+  return env.apiBaseUrl.replace(
+    /^http:\/\/localhost(?=(:\d+)?(\/|$))/i,
+    "http://127.0.0.1"
+  );
+}
+
 export function isSupabaseConfigured(): boolean {
   return Boolean(env.supabaseUrl && env.supabaseAnonKey);
 }
