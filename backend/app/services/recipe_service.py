@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 from app.core.security import AuthenticatedUser
 from app.schemas.recipe import GenerateRecipeRequest, RecipeListResponse, RecipeResponse
 from app.schemas.scan import ConfirmedIngredientInput
+from app.services.culinary_retriever import CulinaryRetrievalResult, CulinaryRetrieverService
 from app.services.nutrition import NutritionResult, NutritionService
 from app.services.profile_service import ProfileService
 from app.services.recipe_generator import GroqRecipeGeneratorService
@@ -56,10 +57,12 @@ class RecipeService:
         store: RecipeStore,
         generator: GroqRecipeGeneratorService,
         nutrition: NutritionService | None = None,
+        retriever: CulinaryRetrieverService | None = None,
     ) -> None:
         self._store = store
         self._generator = generator
         self._nutrition = nutrition
+        self._retriever = retriever
         self._profile_service = ProfileService(store)
 
     async def _resolve_ingredients(
@@ -107,7 +110,23 @@ class RecipeService:
         scan_id, ingredients = await self._resolve_ingredients(user, payload)
         me = await self._profile_service.get_me(user)
 
-        generated_list = await self._generator.generate_recipes(ingredients, me.preferences)
+        retrieval = CulinaryRetrievalResult()
+        if self._retriever is not None:
+            try:
+                retrieval = await self._retriever.retrieve_candidates(
+                    ingredients=ingredients,
+                    preferences=me.preferences,
+                    user_token=user.access_token,
+                )
+            except Exception as exc:  # noqa: BLE001 - CulinaryDB must never fail generation
+                logger.warning("CulinaryDB retrieval failed unexpectedly: %s", exc)
+                retrieval = CulinaryRetrievalResult(available=False)
+
+        generated_list = await self._generator.generate_recipes(
+            ingredients,
+            me.preferences,
+            retrieval_context=retrieval.candidates or None,
+        )
 
         saved_recipes: list[RecipeResponse] = []
         for generated in generated_list:
@@ -146,6 +165,7 @@ class RecipeService:
                     ),
                     "nutrition_reliability": nutrition.reliability,
                     "nutrition_coverage_ratio": nutrition.coverage_ratio,
+                    "rag_source_ids": retrieval.source_ids,
                     "is_favorite": False,
                 },
                 user_token=user.access_token,

@@ -199,6 +199,7 @@ class RecipeResponse(BaseModel):
     nutrition_per_serving: NutritionPerServing | None = None
     nutrition_reliability: Literal["high", "partial", "unavailable"] = "unavailable"
     nutrition_coverage_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    rag_source_ids: list[int | str] = Field(default_factory=list)
     is_favorite: bool
     favorited_at: datetime | None = None
     created_at: datetime

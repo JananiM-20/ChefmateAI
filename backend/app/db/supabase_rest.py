@@ -197,6 +197,127 @@ class SupabaseRestClient:
         rows = response.json()
         return rows[0] if rows else None
 
+    async def select_many_admin(
+        self,
+        table: str,
+        select: str = "*",
+        filters: dict[str, str] | None = None,
+        order_by: str | None = None,
+        limit: int = 2000,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        """Read reference/shared rows using the backend service-role key."""
+        service_key = self._settings.supabase_service_role_key
+        if not self._settings.supabase_url or not service_key:
+            return []
+        rest_url = f"{self._settings.supabase_url.rstrip('/')}/rest/v1"
+        params: dict[str, str] = {
+            "select": select,
+            "limit": str(limit),
+            "offset": str(offset),
+            **{k: f"eq.{v}" for k, v in (filters or {}).items()},
+        }
+        if order_by:
+            params["order"] = order_by
+        headers = {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Accept": "application/json",
+        }
+        async with httpx.AsyncClient(transport=self._transport, timeout=15.0) as client:
+            response = await client.get(f"{rest_url}/{table}", params=params, headers=headers)
+        if not response.is_success:
+            logger.warning(
+                "Supabase admin select_many failed on %s (%s)", table, response.status_code
+            )
+            return []
+        return list(response.json())
+
+    async def select_in_admin(
+        self,
+        table: str,
+        column: str,
+        values: list[Any],
+        select: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Fetch existing rows matching an `in.(...)` filter using the service-role key."""
+        if not values:
+            return []
+        service_key = self._settings.supabase_service_role_key
+        if not self._settings.supabase_url or not service_key:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Supabase service-role integration is not configured on the backend.",
+            )
+        rest_url = f"{self._settings.supabase_url.rstrip('/')}/rest/v1"
+        formatted_vals = ",".join(str(v) for v in values)
+        params = {
+            "select": select or column,
+            column: f"in.({formatted_vals})",
+            "limit": str(len(values)),
+        }
+        headers = {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Accept": "application/json",
+        }
+        async with httpx.AsyncClient(transport=self._transport, timeout=20.0) as client:
+            response = await client.get(f"{rest_url}/{table}", params=params, headers=headers)
+        self._raise_for_upstream_error(response, table)
+        return list(response.json())
+
+    async def upsert_batch_admin(
+        self,
+        table: str,
+        rows: list[dict[str, Any]],
+        on_conflict: str,
+    ) -> int:
+        """Batch upsert rows using the backend service-role key (idempotent)."""
+        if not rows:
+            return 0
+        service_key = self._settings.supabase_service_role_key
+        if not self._settings.supabase_url or not service_key:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Supabase service-role integration is not configured on the backend.",
+            )
+        rest_url = f"{self._settings.supabase_url.rstrip('/')}/rest/v1"
+        headers = {
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal",
+        }
+        async with httpx.AsyncClient(transport=self._transport, timeout=30.0) as client:
+            response = await client.post(
+                f"{rest_url}/{table}",
+                params={"on_conflict": on_conflict},
+                json=rows,
+                headers=headers,
+            )
+        self._raise_for_upstream_error(response, table)
+        return len(rows)
+
+    async def call_rpc(
+        self,
+        function_name: str,
+        payload: dict[str, Any],
+        user_token: str,
+        timeout: float = 8.0,
+    ) -> list[dict[str, Any]]:
+        """Invoke a PostgreSQL RPC function via PostgREST under the caller's JWT."""
+        rest_url = self._rest_url()
+        async with httpx.AsyncClient(transport=self._transport, timeout=timeout) as client:
+            response = await client.post(
+                f"{rest_url}/rpc/{function_name}",
+                json=payload,
+                headers=self._headers(user_token),
+            )
+        self._raise_for_upstream_error(response, f"rpc:{function_name}")
+        data = response.json()
+        return list(data) if isinstance(data, list) else []
+
     async def update_one(
         self,
         table: str,

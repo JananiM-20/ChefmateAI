@@ -11,6 +11,8 @@ from app.core.config import Settings
 from app.schemas.profile import UserPreferencesResponse
 from app.schemas.recipe import GeneratedRecipeOutput, GeneratedRecipesBatchOutput
 from app.schemas.scan import ConfirmedIngredientInput
+from app.services.culinary_retriever import CulinaryRecipeCandidate
+from app.services.ingredient_normalizer import expand_allergen_terms
 from app.services.vision import GroqChatCompletionsClient
 
 logger = logging.getLogger(__name__)
@@ -42,76 +44,13 @@ CRITICAL SAFETY & QUALITY RULES:
    (0-2 items each) and omit optional "notes" fields unless essential.
 5. Include concrete numeric quantities and standard units (g, ml, tbsp, tsp, cup, pieces)
    for every ingredient where possible.
-6. Write 3-4 concise cooking instruction steps per recipe. Do not include nutrition numbers."""
-
-ALLERGEN_SYNONYMS: dict[str, set[str]] = {
-    "dairy": {
-        "dairy",
-        "milk",
-        "cheese",
-        "butter",
-        "cream",
-        "yogurt",
-        "ghee",
-        "paneer",
-        "mozzarella",
-        "cheddar",
-        "parmesan",
-        "whey",
-        "casein",
-    },
-    "peanuts": {"peanut", "peanuts", "peanut butter", "groundnut", "groundnuts"},
-    "tree nuts": {
-        "tree nut",
-        "tree nuts",
-        "almond",
-        "almonds",
-        "walnut",
-        "walnuts",
-        "cashew",
-        "cashews",
-        "pecan",
-        "pecans",
-        "pistachio",
-        "pistachios",
-        "hazelnut",
-        "hazelnuts",
-        "macadamia",
-    },
-    "eggs": {"egg", "eggs", "mayonnaise"},
-    "soy": {"soy", "soya", "soybean", "tofu", "edamame", "tempeh", "tamari", "soy sauce"},
-    "wheat": {"wheat", "all-purpose flour", "bread flour", "semolina", "couscous", "farro"},
-    "shellfish": {
-        "shellfish",
-        "shrimp",
-        "prawn",
-        "prawns",
-        "crab",
-        "lobster",
-        "clam",
-        "clams",
-        "mussel",
-        "mussels",
-        "oyster",
-        "oysters",
-        "scallop",
-        "scallops",
-    },
-    "fish": {"fish", "salmon", "tuna", "cod", "tilapia", "anchovy", "anchovies", "sardine"},
-    "sesame": {"sesame", "sesame oil", "sesame seeds", "tahini"},
-}
-
+6. Write 3-4 concise cooking instruction steps per recipe. Do not include nutrition numbers.
+7. Treat any CulinaryDB reference dishes strictly as optional inspiration for ingredient
+   pairings and concepts: create original instructions, clearly list missing ingredients,
+   and never claim a generated recipe is an exact CulinaryDB recipe or invent dataset IDs."""
 
 def _build_allergen_terms(allergies: list[str]) -> list[tuple[str, str]]:
-    terms: list[tuple[str, str]] = []
-    for raw_allergy in allergies:
-        cleaned = raw_allergy.strip().lower()
-        if not cleaned:
-            continue
-        synonyms = ALLERGEN_SYNONYMS.get(cleaned, {cleaned})
-        for term in synonyms:
-            terms.append((raw_allergy, term))
-    return terms
+    return expand_allergen_terms(allergies)
 
 
 def _scan_texts_for_allergens(texts: list[str], allergies: list[str]) -> list[str]:
@@ -161,6 +100,7 @@ def strip_markdown_fences(raw: str) -> str:
 def _format_user_prompt(
     ingredients: list[ConfirmedIngredientInput],
     preferences: UserPreferencesResponse,
+    retrieval_context: list[CulinaryRecipeCandidate] | None = None,
 ) -> str:
     ing_lines = []
     for item in ingredients:
@@ -180,6 +120,30 @@ def _format_user_prompt(
         else "None"
     )
     allergies = ", ".join(preferences.allergies) if preferences.allergies else "None"
+    expanded_forbidden = ", ".join(
+        sorted({term for _, term in expand_allergen_terms(preferences.allergies)})
+    )
+    forbidden_line = (
+        "- Forbidden allergen derivatives (NEVER use in ingredients, "
+        f"missing_ingredients, sauces, or substitutions): {expanded_forbidden}\n"
+        if expanded_forbidden
+        else ""
+    )
+
+    ref_section = ""
+    if retrieval_context:
+        ref_lines = []
+        for cand in retrieval_context[:5]:
+            cuisine_tag = f" ({cand.cuisine})" if cand.cuisine else ""
+            matched_txt = ", ".join(cand.matched_ingredients[:6]) or "none"
+            missing_txt = ", ".join(cand.missing_ingredients[:5]) or "none"
+            ref_lines.append(
+                f"- {cand.title}{cuisine_tag} | matched: {matched_txt} | extra: {missing_txt}"
+            )
+        ref_section = (
+            "\nCulinaryDB reference concepts (inspiration only; no instructions in dataset):\n"
+            f"{chr(10).join(ref_lines)}\n"
+        )
 
     return (
         "Confirmed available ingredients:\n"
@@ -187,11 +151,13 @@ def _format_user_prompt(
         "My Food Profile preferences:\n"
         f"- Dietary preferences: {dietary}\n"
         f"- Allergies & exclusions (STRICTLY FORBIDDEN): {allergies}\n"
+        f"{forbidden_line}"
         f"- Preferred cuisines: {cuisines}\n"
         f"- Cooking skill: {preferences.cooking_preferences.skill_level}\n"
         f"- Max total cooking time target: "
         f"{preferences.cooking_preferences.max_cook_time_minutes} minutes\n"
         f"- Target servings: {preferences.default_servings}\n"
+        f"{ref_section}"
     )
 
 
@@ -220,6 +186,7 @@ class GroqRecipeGeneratorService:
         self,
         ingredients: list[ConfirmedIngredientInput],
         preferences: UserPreferencesResponse,
+        retrieval_context: list[CulinaryRecipeCandidate] | None = None,
     ) -> list[GeneratedRecipeOutput]:
         """Generate and validate 3 distinct personalized recipes using Groq."""
         pre_conflicts = find_confirmed_ingredient_allergen_conflicts(
@@ -236,29 +203,36 @@ class GroqRecipeGeneratorService:
             )
 
         completions = self._get_completions_client()
-        user_prompt = _format_user_prompt(ingredients, preferences)
+        user_prompt = _format_user_prompt(
+            ingredients, preferences, retrieval_context=retrieval_context
+        )
 
         batch: GeneratedRecipesBatchOutput | None = None
         last_finish_reason: str | None = None
         temperatures = (0.5, 0.25)
+        base_messages: list[dict[str, str]] = [
+            {"role": "system", "content": RECIPE_SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ]
 
         create_kwargs: dict[str, Any] = {
             "model": self._settings.groq_recipe_model,
-            "messages": [
-                {"role": "system", "content": RECIPE_SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
             "response_format": {"type": "json_object"},
-            "max_tokens": 1400,
+            "max_tokens": 1200,
         }
         if "qwen3" in self._settings.groq_recipe_model.lower():
             create_kwargs["reasoning_format"] = "hidden"
             create_kwargs["extra_body"] = {"reasoning_effort": "none"}
 
+        correction_note: str | None = None
         for attempt, temperature in enumerate(temperatures, start=1):
+            messages = list(base_messages)
+            if correction_note:
+                messages.append({"role": "user", "content": correction_note})
             try:
                 completion: Any = await completions.create(
                     **create_kwargs,
+                    messages=messages,
                     temperature=temperature,
                 )
             except RateLimitError as exc:
@@ -305,8 +279,7 @@ class GroqRecipeGeneratorService:
             cleaned_json = strip_markdown_fences(content)
             try:
                 parsed = json.loads(cleaned_json)
-                batch = GeneratedRecipesBatchOutput.model_validate(parsed)
-                break
+                candidate_batch = GeneratedRecipesBatchOutput.model_validate(parsed)
             except (json.JSONDecodeError, ValidationError) as exc:
                 logger.warning(
                     "Invalid structured recipe batch from Groq (attempt=%d, finish_reason=%s): %s",
@@ -324,21 +297,39 @@ class GroqRecipeGeneratorService:
                         status_code=status.HTTP_502_BAD_GATEWAY,
                         detail=detail,
                     ) from exc
+                continue
+
+            all_conflicts: list[str] = []
+            for recipe in candidate_batch.recipes:
+                all_conflicts.extend(find_allergen_conflicts(recipe, preferences.allergies))
+
+            if all_conflicts:
+                logger.warning(
+                    "Rejected generated recipe batch (attempt=%d) due to allergen conflict: %s",
+                    attempt,
+                    all_conflicts,
+                )
+                if attempt == len(temperatures):
+                    raise HTTPException(
+                        status_code=status.HTTP_502_BAD_GATEWAY,
+                        detail=(
+                            "Generated recipe conflicted with your declared allergy or exclusion "
+                            f"preferences ({', '.join(all_conflicts)}). Please try generating "
+                            "again."
+                        ),
+                    )
+                correction_note = (
+                    "Your previous JSON was rejected because it included forbidden allergen items: "
+                    f"{', '.join(all_conflicts)}. Regenerate 3 completely different, 100% "
+                    "allergen-free recipes that avoid all declared allergies and derivatives "
+                    "(including sauces, oils, missing_ingredients, and substitutions)."
+                )
+                continue
+
+            batch = candidate_batch
+            break
 
         assert batch is not None
-
-        for recipe in batch.recipes:
-            conflicts = find_allergen_conflicts(recipe, preferences.allergies)
-            if conflicts:
-                logger.warning("Rejected generated recipe due to allergen conflict: %s", conflicts)
-                raise HTTPException(
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail=(
-                        "Generated recipe conflicted with your declared allergy or exclusion "
-                        f"preferences ({', '.join(conflicts)}). Please try generating again."
-                    ),
-                )
-
         return batch.recipes
 
     async def generate_recipe(

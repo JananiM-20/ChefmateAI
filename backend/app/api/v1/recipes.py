@@ -11,6 +11,7 @@ from app.schemas.recipe import (
     RecipeResponse,
     ToggleFavoriteRequest,
 )
+from app.services.culinary_retriever import CulinaryRetrieverService
 from app.services.nutrition import NutritionService
 from app.services.recipe_generator import GroqRecipeGeneratorService
 from app.services.recipe_service import RecipeService
@@ -29,7 +30,12 @@ def get_recipe_service(request: Request) -> RecipeService:
         settings=settings,
         store=store if hasattr(store, "select_one_admin") else None,
     )
-    return RecipeService(store=store, generator=generator, nutrition=nutrition)
+    retriever = getattr(request.app.state, "culinary_retriever", None)
+    if retriever is None and hasattr(store, "call_rpc"):
+        retriever = CulinaryRetrieverService(store=store)
+    return RecipeService(
+        store=store, generator=generator, nutrition=nutrition, retriever=retriever
+    )
 
 
 CurrentUserDep = Annotated[AuthenticatedUser, Depends(get_current_user)]
