@@ -6,6 +6,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
@@ -61,3 +62,38 @@ def register_exception_handlers(app: FastAPI) -> None:
                 message="An unexpected internal error occurred.",
             ),
         )
+
+
+class UnhandledExceptionMiddleware:
+    """Pure ASGI middleware converting unhandled exceptions into JSON inside CORSMiddleware."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def tracked_send(message: dict[str, Any]) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracked_send)
+        except Exception as exc:
+            logger.exception("Unhandled server exception: %s", exc)
+            if response_started:
+                raise
+            response = JSONResponse(
+                status_code=500,
+                content=error_payload(
+                    code="internal_server_error",
+                    message="An unexpected internal error occurred.",
+                ),
+            )
+            await response(scope, receive, send)

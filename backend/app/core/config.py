@@ -1,8 +1,19 @@
+import json
 from functools import lru_cache
 from typing import Annotated, Any
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "https://chefmate-ai-tawny.vercel.app",
+)
+
+
+def _normalize_origin(raw: str) -> str:
+    return raw.strip().strip("\"'").rstrip("/")
 
 
 class Settings(BaseSettings):
@@ -22,7 +33,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     cors_origins: Annotated[list[str], NoDecode] = Field(
-        default_factory=lambda: ["http://localhost:3000"]
+        default_factory=lambda: list(DEFAULT_CORS_ORIGINS)
     )
 
     # Supabase (configured in Phase 1)
@@ -54,15 +65,33 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: Any) -> list[str]:
-        """Parse comma-separated or list CORS origin values."""
+        """Parse comma-separated, JSON-array, or list CORS origins cleanly."""
+        items: list[str] = []
         if isinstance(value, str):
             stripped = value.strip()
             if not stripped:
-                return []
-            return [origin.strip() for origin in stripped.split(",") if origin.strip()]
-        if isinstance(value, list):
-            return [str(origin).strip() for origin in value if str(origin).strip()]
-        return ["http://localhost:3000"]
+                return list(DEFAULT_CORS_ORIGINS)
+            if stripped.startswith("["):
+                try:
+                    parsed = json.loads(stripped)
+                    if isinstance(parsed, list):
+                        items = [_normalize_origin(str(origin)) for origin in parsed]
+                except json.JSONDecodeError:
+                    items = [_normalize_origin(origin) for origin in stripped.split(",")]
+            else:
+                items = [_normalize_origin(origin) for origin in stripped.split(",")]
+        elif isinstance(value, list):
+            items = [_normalize_origin(str(origin)) for origin in value]
+        else:
+            return list(DEFAULT_CORS_ORIGINS)
+
+        deduped: list[str] = []
+        seen: set[str] = set()
+        for origin in items:
+            if origin and origin not in seen:
+                seen.add(origin)
+                deduped.append(origin)
+        return deduped or list(DEFAULT_CORS_ORIGINS)
 
     @property
     def is_production(self) -> bool:

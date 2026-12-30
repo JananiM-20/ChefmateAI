@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
-from app.core.exceptions import register_exception_handlers
+from app.core.exceptions import UnhandledExceptionMiddleware, register_exception_handlers
 from app.core.logging import configure_logging
 
 
@@ -20,16 +20,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved_settings
 
+    register_exception_handlers(app)
+    app.include_router(api_router, prefix=resolved_settings.api_v1_prefix)
+
+    # Register UnhandledExceptionMiddleware first so it sits INSIDE CORSMiddleware,
+    # guaranteeing even unexpected 500 JSON responses receive CORS headers.
+    app.add_middleware(UnhandledExceptionMiddleware)
+
+    # Register CORSMiddleware outermost so health routes, API routes, errors, and
+    # OPTIONS preflight requests all emit consistent CORS headers. Never combine
+    # wildcard origins with allow_credentials=True.
+    allow_wildcard = "*" in resolved_settings.cors_origins
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
+        allow_credentials=not allow_wildcard,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
+        max_age=600,
     )
-
-    register_exception_handlers(app)
-    app.include_router(api_router, prefix=resolved_settings.api_v1_prefix)
 
     @app.get("/", include_in_schema=False)
     async def root() -> dict[str, str]:

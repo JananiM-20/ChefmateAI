@@ -1,27 +1,60 @@
+const PRODUCTION_API_FALLBACK = "https://chefmateai-o6jb.onrender.com";
+const DEVELOPMENT_API_FALLBACK = "http://localhost:8000";
+
+function normalizeOriginUrl(raw?: string): string {
+  return (raw ?? "").trim().replace(/\/+$/, "");
+}
+
+function isLocalhostUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url);
+}
+
+function resolveConfiguredApiBaseUrl(): string {
+  const fromPrimary = normalizeOriginUrl(process.env.NEXT_PUBLIC_API_BASE_URL);
+  const fromAlias = normalizeOriginUrl(process.env.NEXT_PUBLIC_API_URL);
+  const configured = fromPrimary || fromAlias;
+
+  if (configured) {
+    // Prevent a deployed non-localhost browser session from accidentally calling localhost.
+    if (
+      process.env.NODE_ENV === "production" &&
+      typeof window !== "undefined" &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1" &&
+      isLocalhostUrl(configured)
+    ) {
+      return PRODUCTION_API_FALLBACK;
+    }
+    return configured;
+  }
+
+  return process.env.NODE_ENV === "production"
+    ? PRODUCTION_API_FALLBACK
+    : DEVELOPMENT_API_FALLBACK;
+}
+
 export const env = {
-  apiBaseUrl:
-    process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") ||
-    "http://localhost:8000",
+  get apiBaseUrl(): string {
+    return resolveConfiguredApiBaseUrl();
+  },
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "",
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "",
   googleOAuthEnabled: process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === "true",
-} as const;
+};
 
 export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
-    return env.apiBaseUrl;
+    return resolveConfiguredApiBaseUrl();
   }
 
-  const internalUrl = process.env.API_INTERNAL_BASE_URL?.trim().replace(
-    /\/+$/,
-    ""
-  );
+  const internalUrl = normalizeOriginUrl(process.env.API_INTERNAL_BASE_URL);
   if (internalUrl) {
     return internalUrl;
   }
 
+  const resolved = resolveConfiguredApiBaseUrl();
   // On Windows Node.js, localhost can resolve to IPv6 ::1 while uvicorn binds 127.0.0.1.
-  return env.apiBaseUrl.replace(
+  return resolved.replace(
     /^http:\/\/localhost(?=(:\d+)?(\/|$))/i,
     "http://127.0.0.1"
   );

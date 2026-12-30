@@ -1,4 +1,4 @@
-import { env } from "@/lib/env";
+import { getApiBaseUrl } from "@/lib/env";
 
 export interface HealthResponse {
   status: string;
@@ -10,7 +10,7 @@ export interface HealthResponse {
 }
 
 export async function fetchBackendHealth(): Promise<HealthResponse> {
-  const response = await fetch(`${env.apiBaseUrl}/api/v1/health`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/health`, {
     method: "GET",
     headers: { Accept: "application/json" },
     cache: "no-store",
