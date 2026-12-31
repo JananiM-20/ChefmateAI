@@ -1,35 +1,167 @@
 @import "tailwindcss";
 
 :root {
-  --background: #faf7f2;
+  --background: #fff5e9;
   --surface: #ffffff;
-  --border-warm: #e7dfd3;
-  --foreground: #1f1d1a;
-  --muted: #5c554c;
-  --accent: #c2592b;
-  --accent-hover: #a6471e;
-  --amber-soft: #fef3c7;
-  --amber-text: #92400e;
+  --ink: #70463f;
+  --blush: #d98289;
+  --font-display: var(--font-fredoka), "Trebuchet MS", sans-serif;
+  --font-sans: var(--font-jakarta), Arial, Helvetica, sans-serif;
+  --font-hand: var(--font-caveat), cursive;
 }
 
 @theme inline {
   --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-foreground: var(--ink);
+  --font-sans: var(--font-jakarta);
+  --font-display: var(--font-fredoka);
+  --font-hand: var(--font-caveat);
 }
 
 html,
 body {
   background-color: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  color: var(--ink);
+  font-family: var(--font-jakarta), Arial, Helvetica, sans-serif;
   color-scheme: light;
+}
+
+body {
+  background-image:
+    radial-gradient(rgba(112, 70, 63, 0.055) 1px, transparent 1px),
+    radial-gradient(rgba(217, 130, 137, 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+}
+
+.font-display {
+  font-family: var(--font-fredoka), "Trebuchet MS", sans-serif;
+}
+
+.font-hand {
+  font-family: var(--font-caveat), cursive;
 }
 
 input,
 textarea,
 select {
   background-color: var(--surface);
-  color: var(--foreground);
+  color: var(--ink);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(112, 70, 63, 0.52);
+}
+
+/* Tactile Stitch / Webflow card surface with solid cocoa offset shadow */
+.journal-card {
+  background-color: #ffffff;
+  border: 1.5px solid #70463f;
+  box-shadow: 3px 4px 0 #70463f;
+}
+
+.journal-inset {
+  background-color: #fff5e9;
+  border: 1.5px solid #70463f;
+}
+
+.stitch-btn-primary {
+  background-color: #d98289;
+  color: #70463f;
+  border: 1.5px solid #70463f;
+  box-shadow: 2px 3px 0 #70463f;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.stitch-btn-primary:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 4px 0 #70463F;
+}
+
+.stitch-btn-primary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 2px 0 #70463F;
+}
+
+.stitch-btn-secondary {
+  background-color: #ffffff;
+  color: #70463f;
+  border: 1.5px solid #70463f;
+  box-shadow: 2px 3px 0 #70463f;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.stitch-btn-secondary:hover:not(:disabled) {
+  background-color: #fff5e9;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 4px 0 #70463f;
+}
+
+@keyframes gentle-float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(2deg);
+  }
+}
+
+@keyframes fade-up-soft {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-gentle-float {
+  animation: gentle-float 5s ease-in-out infinite;
+}
+
+.animate-fade-up {
+  animation: fade-up-soft 0.35s ease-out both;
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 28s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-float,
+  .animate-fade-up,
+  .animate-marquee {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .stitch-btn-primary,
+  .stitch-btn-secondary {
+    transition: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
 }

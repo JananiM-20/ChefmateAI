@@ -7,6 +7,7 @@ export interface AuthenticatedMeResult {
   me: MeResponse | null;
   backendError: string | null;
   userEmail: string | null;
+  accessToken: string | null;
 }
 
 function formatBackendFetchError(err: unknown): string {
@@ -82,12 +83,14 @@ export async function requireAuthenticatedMe(): Promise<AuthenticatedMeResult> {
       me,
       backendError: null,
       userEmail: user.email ?? null,
+      accessToken: session.access_token,
     };
   } catch (err: unknown) {
     return {
       me: null,
       backendError: formatBackendFetchError(err),
       userEmail: user.email ?? null,
+      accessToken: session.access_token,
     };
   }
 }

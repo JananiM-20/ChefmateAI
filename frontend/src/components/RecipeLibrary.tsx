@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ChefCapLogo } from "@/components/CheforaBrand";
 import {
   fetchRecipes,
   toggleRecipeFavorite,
@@ -12,6 +13,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 export function RecipeLibrary() {
   const [recipes, setRecipes] = useState<RecipeData[]>([]);
   const [filter, setFilter] = useState<"all" | "pinned">("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,123 +75,191 @@ export function RecipeLibrary() {
     }
   }
 
-  const visibleRecipes =
-    filter === "pinned"
-      ? recipes.filter((recipe) => recipe.is_favorite)
-      : recipes;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleRecipes = recipes.filter((recipe) => {
+    if (filter === "pinned" && !recipe.is_favorite) {
+      return false;
+    }
+    if (!normalizedQuery) {
+      return true;
+    }
+    const inTitle = recipe.title.toLowerCase().includes(normalizedQuery);
+    const inDesc = (recipe.description ?? "")
+      .toLowerCase()
+      .includes(normalizedQuery);
+    const inIng = (recipe.ingredients ?? []).some((i) =>
+      i.name.toLowerCase().includes(normalizedQuery)
+    );
+    return inTitle || inDesc || inIng;
+  });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {error && (
-        <p className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+        <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-[#D98289]/25 p-3.5 text-sm font-medium text-[#70463F]">
           {error}
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      {/* Search & Filter Toolbar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full border-[1.5px] border-[#70463F] bg-white p-1">
           <button
             type="button"
             onClick={() => setFilter("all")}
             className={
               filter === "all"
-                ? "rounded bg-[#C2592B] px-3 py-1.5 text-xs font-medium text-white"
-                : "rounded border border-[#E7DFD3] bg-white px-3 py-1.5 text-xs font-medium text-[#1F1D1A]"
+                ? "rounded-full border border-[#70463F] bg-[#D98289] px-4 py-1.5 text-xs font-bold text-[#70463F]"
+                : "rounded-full px-4 py-1.5 text-xs font-semibold text-[#70463F] hover:bg-[#FFF5E9]"
             }
           >
-            All recipes ({recipes.length})
+            Saved Recipes ({recipes.length})
           </button>
           <button
             type="button"
             onClick={() => setFilter("pinned")}
             className={
               filter === "pinned"
-                ? "rounded bg-[#C2592B] px-3 py-1.5 text-xs font-medium text-white"
-                : "rounded border border-[#E7DFD3] bg-white px-3 py-1.5 text-xs font-medium text-[#1F1D1A]"
+                ? "rounded-full border border-[#70463F] bg-[#D98289] px-4 py-1.5 text-xs font-bold text-[#70463F]"
+                : "rounded-full px-4 py-1.5 text-xs font-semibold text-[#70463F] hover:bg-[#FFF5E9]"
             }
           >
-            Pinned ({recipes.filter((r) => r.is_favorite).length})
+            Favourites ({recipes.filter((r) => r.is_favorite).length})
           </button>
         </div>
 
-        <Link
-          href="/scan"
-          className="rounded border border-[#C2592B] bg-white px-3 py-1.5 text-xs font-medium text-[#C2592B] hover:bg-[#FAF7F2]"
-        >
-          Cook with Chefora
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search your cookbook..."
+            aria-label="Search your cookbook"
+            className="w-full rounded-full border-[1.5px] border-[#70463F] bg-white px-4 py-2 text-xs text-[#70463F] focus:border-[#D98289] focus:outline-none sm:w-56"
+          />
+          <Link
+            href="/scan"
+            className="stitch-btn-primary rounded-full px-4 py-2 text-xs"
+          >
+            + Scan Ingredients
+          </Link>
+        </div>
       </div>
 
       {loading ? (
-        <p className="text-sm text-[#5C554C]">Loading your recipes...</p>
+        <div className="journal-card rounded-3xl p-8 text-center text-sm text-[#70463F]/80">
+          Opening your cookbook...
+        </div>
       ) : visibleRecipes.length === 0 ? (
-        <div className="space-y-2 rounded-lg border border-dashed border-[#E7DFD3] bg-white p-6 text-sm text-[#5C554C]">
-          <p>
-            {filter === "pinned"
-              ? "No pinned recipes yet. Pin any generated recipe to find it quickly here."
-              : "No recipes generated yet."}
+        <div className="journal-card flex flex-col items-center gap-3 rounded-3xl p-10 text-center">
+          <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border-[1.5px] border-[#70463F] bg-[#FFF5E9]">
+            <ChefCapLogo className="h-9 w-9" />
+          </span>
+          <h2 className="font-display text-xl font-bold text-[#70463F]">
+            {normalizedQuery
+              ? "No matching recipes found"
+              : filter === "pinned"
+                ? "No favourite recipes pinned yet"
+                : "Your cookbook is waiting for its first recipe"}
+          </h2>
+          <p className="max-w-md text-sm text-[#70463F]/80">
+            {normalizedQuery
+              ? "Try a different keyword or clear the search filter."
+              : filter === "pinned"
+                ? "Pin any generated recipe to keep it handy here for cozy repeat nights."
+                : "Head over to Scan Ingredients to upload a kitchen photo or enter what you have on hand."}
           </p>
-          <Link href="/scan" className="inline-block font-medium text-[#C2592B] underline">
-            Go to Cook with Chefora to generate your first recipe
+          <Link
+            href="/scan"
+            className="stitch-btn-primary mt-2 rounded-full px-5 py-2 text-sm"
+          >
+            Cook with Chefora &rarr;
           </Link>
         </div>
       ) : (
-        <div className="space-y-3">
-          {visibleRecipes.map((recipe) => (
-            <article
-              key={recipe.id}
-              className="flex flex-col justify-between gap-3 rounded-lg border border-[#E7DFD3] bg-white p-4 text-sm text-[#1F1D1A] shadow-xs sm:flex-row sm:items-center"
-            >
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {visibleRecipes.map((recipe) => {
+            const totalMinutes =
+              (recipe.prep_time_minutes ?? 0) + (recipe.cook_time_minutes ?? 0);
+            const calories =
+              recipe.nutrition_per_serving?.calories_kcal != null
+                ? `${Math.round(recipe.nutrition_per_serving.calories_kcal)} kcal`
+                : null;
+
+            return (
+              <article
+                key={recipe.id}
+                className="journal-card flex flex-col justify-between overflow-hidden rounded-3xl transition-transform duration-150 hover:-translate-y-0.5"
+              >
+                <div className="flex-1 space-y-3 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        recipe.is_favorite
+                          ? "border-[#70463F] bg-[#D98289] text-[#70463F]"
+                          : "border-[#70463F]/40 bg-[#FFF5E9] text-[#70463F]"
+                      }`}
+                    >
+                      {recipe.is_favorite ? "Favourite" : "Saved"}
+                    </span>
+                    <span className="rounded-full border border-[#70463F] bg-[#70463F] px-2.5 py-0.5 text-[11px] font-semibold capitalize text-white">
+                      {recipe.difficulty}
+                    </span>
+                  </div>
+
                   <Link
                     href={`/recipes/${recipe.id}`}
-                    className="text-base font-semibold text-[#1F1D1A] underline decoration-[#C2592B]/50 hover:text-[#C2592B]"
+                    className="block font-display text-lg font-bold leading-snug text-[#70463F] underline-offset-4 hover:underline"
                   >
                     {recipe.title}
                   </Link>
-                  {recipe.is_favorite && (
-                    <span className="rounded bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-medium text-[#92400E]">
-                      Pinned
-                    </span>
-                  )}
-                </div>
-                {recipe.description && (
-                  <p className="text-[#5C554C]">{recipe.description}</p>
-                )}
-                <p className="text-xs text-[#5C554C]">
-                  Prep {recipe.prep_time_minutes}m · Cook{" "}
-                  {recipe.cook_time_minutes}m ·{" "}
-                  <span className="capitalize">{recipe.difficulty}</span> ·{" "}
-                  {recipe.servings} servings
-                  {recipe.nutrition_per_serving
-                    ? ` · ${Math.round(recipe.nutrition_per_serving.calories_kcal)} kcal/serving`
-                    : ""}
-                </p>
-              </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleToggleFavorite(recipe)}
-                  disabled={togglingId === recipe.id}
-                  className="rounded border border-[#E7DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1F1D1A] hover:border-[#C2592B] disabled:opacity-50"
-                >
-                  {togglingId === recipe.id
-                    ? "Saving..."
-                    : recipe.is_favorite
-                      ? "Unpin"
-                      : "Pin"}
-                </button>
-                <Link
-                  href={`/recipes/${recipe.id}`}
-                  className="rounded bg-[#C2592B] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#A6471E]"
-                >
-                  Open
-                </Link>
-              </div>
-            </article>
-          ))}
+                  {recipe.description && (
+                    <p className="line-clamp-3 text-sm leading-relaxed text-[#70463F]/80">
+                      {recipe.description}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-[#70463F]/20 pt-3 text-xs font-medium text-[#70463F]/85">
+                    <span>{totalMinutes} min</span>
+                    <span aria-hidden="true">&bull;</span>
+                    <span>{recipe.servings} servings</span>
+                    {calories && (
+                      <>
+                        <span aria-hidden="true">&bull;</span>
+                        <span>{calories}/serving</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between border-t-[1.5px] border-[#70463F]/25 bg-[#FFF5E9]/70 px-5 py-3">
+                  <Link
+                    href={`/recipes/${recipe.id}`}
+                    className="text-xs font-bold text-[#70463F] underline decoration-[#D98289] decoration-2 underline-offset-4 hover:text-[#D98289]"
+                  >
+                    Open recipe &rarr;
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleFavorite(recipe)}
+                    disabled={togglingId === recipe.id}
+                    className={`rounded-full border-[1.5px] px-3.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                      recipe.is_favorite
+                        ? "border-[#70463F] bg-[#D98289] text-[#70463F]"
+                        : "border-[#70463F]/60 bg-white text-[#70463F] hover:border-[#70463F]"
+                    }`}
+                  >
+                    {togglingId === recipe.id
+                      ? "Saving..."
+                      : recipe.is_favorite
+                        ? "Unpin"
+                        : "Pin"}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

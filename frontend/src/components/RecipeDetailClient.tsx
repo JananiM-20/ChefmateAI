@@ -42,28 +42,38 @@ export function RecipeDetailClient({ recipeId }: { recipeId: string }) {
   }, [recipeId]);
 
   if (loading) {
-    return <p className="text-sm text-[#5C554C]">Loading recipe...</p>;
+    return (
+      <div className="journal-card rounded-3xl p-8 text-sm text-[#70463F]/80">
+        Loading recipe...
+      </div>
+    );
   }
 
   if (error || !recipe) {
     return (
-      <div className="space-y-3 rounded border border-red-300 bg-red-50 p-4 text-sm text-red-800">
-        <p>{error ?? "Recipe not found."}</p>
-        <Link href="/recipes" className="inline-block underline">
-          Back to My Recipes
+      <div className="journal-card space-y-3 rounded-3xl p-6 text-sm text-[#70463F]">
+        <p className="font-semibold">{error ?? "Recipe not found."}</p>
+        <Link
+          href="/recipes"
+          className="inline-flex rounded-full border-[1.5px] border-[#70463F] bg-[#FFF5E9] px-4 py-1.5 text-xs font-semibold text-[#70463F]"
+        >
+          &larr; Back to My Recipes
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between text-xs">
-        <Link href="/recipes" className="underline">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <Link
+          href="/recipes"
+          className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-[#70463F] bg-white px-4 py-1.5 font-semibold text-[#70463F] transition-colors hover:bg-[#FFF5E9]"
+        >
           &larr; Back to My Recipes
         </Link>
-        <span className="text-[#5C554C]">
-          Generated {new Date(recipe.created_at).toLocaleString()}
+        <span className="font-medium text-[#70463F]/75">
+          Saved {new Date(recipe.created_at).toLocaleString()}
         </span>
       </div>
       <RecipeCard

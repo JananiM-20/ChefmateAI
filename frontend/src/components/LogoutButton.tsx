@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-export function LogoutButton() {
+export function LogoutButton({ className = "" }: { className?: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
@@ -25,7 +25,7 @@ export function LogoutButton() {
       type="button"
       onClick={handleLogout}
       disabled={loading}
-      className="rounded border border-[#E7DFD3] bg-white px-3 py-1.5 text-sm font-medium text-[#1F1D1A] hover:border-[#C2592B] disabled:opacity-50"
+      className={`stitch-btn-secondary inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold disabled:opacity-50 ${className}`}
     >
       {loading ? "Signing out..." : "Log out"}
     </button>

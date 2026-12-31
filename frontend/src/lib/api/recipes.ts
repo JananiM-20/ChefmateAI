@@ -39,6 +39,7 @@ export interface RecipeData {
   nutrition_per_serving: NutritionPerServing | null;
   nutrition_reliability: "high" | "partial" | "unavailable";
   nutrition_coverage_ratio: number | null;
+  rag_source_ids?: Array<number | string>;
   is_favorite: boolean;
   favorited_at: string | null;
   created_at: string;

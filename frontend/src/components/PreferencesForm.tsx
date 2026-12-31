@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { ChefCapLogo } from "@/components/CheforaBrand";
 import {
   completeOnboarding,
   updatePreferences,
@@ -148,7 +149,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
       }
 
       await updatePreferences(session.access_token, basePayload);
-      setSavedNotice("Preferences saved.");
+      setSavedNotice("Kitchen preferences saved.");
       router.refresh();
     } catch (err: unknown) {
       setError(
@@ -159,168 +160,340 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
     }
   }
 
+  const kitchenTitle = displayName.trim()
+    ? `${displayName.trim()}'s Kitchen`
+    : "Your Kitchen";
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 rounded-lg border border-[#E7DFD3] bg-white p-6 text-[#1F1D1A] shadow-xs">
+    <form onSubmit={handleSubmit} className="space-y-6">
       {error && (
-        <p className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+        <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-[#D98289]/25 p-3.5 text-sm font-medium text-[#70463F]">
           {error}
         </p>
       )}
       {savedNotice && (
-        <p className="rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
-          {savedNotice}
+        <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-white p-3.5 text-sm font-semibold text-[#70463F]">
+          &#10003; {savedNotice}
         </p>
       )}
 
-      {mode === "onboarding" && (
-        <div className="space-y-1">
-          <label htmlFor="displayName" className="block text-sm font-medium">
-            Display name
-          </label>
-          <input
-            id="displayName"
-            type="text"
-            required
-            maxLength={80}
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm"
-            placeholder="How should Chefora address you?"
-          />
-        </div>
-      )}
+      {/* Kitchen Header Card */}
+      <div className="journal-card rounded-3xl p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            <span className="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-[#70463F] bg-[#D98289]/30">
+              <ChefCapLogo className="h-10 w-10" />
+            </span>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-2xl font-bold text-[#70463F]">
+                  {kitchenTitle}
+                </h2>
+                <span className="rounded-full border border-[#70463F]/30 bg-[#FFF5E9] px-3 py-0.5 text-xs font-semibold capitalize text-[#70463F]">
+                  {skillLevel} cook
+                </span>
+              </div>
+              <p className="text-sm text-[#70463F]/80">
+                Chefora tailors every recipe suggestion, ingredient swap, and
+                portion size to match your preferences below.
+              </p>
+            </div>
+          </div>
 
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Dietary preferences</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {DIETARY_OPTIONS.map((option) => (
-            <label key={option} className="flex items-center gap-2 text-sm">
+          {mode === "onboarding" && (
+            <div className="w-full space-y-1 sm:max-w-xs">
+              <label
+                htmlFor="displayName"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#70463F]"
+              >
+                Display name
+              </label>
               <input
-                type="checkbox"
-                checked={dietaryPreferences.includes(option)}
-                onChange={() =>
-                  setDietaryPreferences((prev) => toggleItem(prev, option))
-                }
+                id="displayName"
+                type="text"
+                required
+                maxLength={80}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="w-full rounded-2xl border-[1.5px] border-[#70463F] bg-white px-4 py-2 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
+                placeholder="How should Chefora address you?"
               />
-              <span>{option}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Allergies &amp; exclusions</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {ALLERGY_OPTIONS.map((allergy) => (
-            <label key={allergy} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={selectedAllergies.includes(allergy)}
-                onChange={() =>
-                  setSelectedAllergies((prev) => toggleItem(prev, allergy))
-                }
-              />
-              <span>{allergy}</span>
-            </label>
-          ))}
-        </div>
-        <div className="pt-2">
-          <label htmlFor="customAllergies" className="block text-xs text-zinc-600">
-            Other allergies (comma-separated)
-          </label>
-          <input
-            id="customAllergies"
-            type="text"
-            value={customAllergies}
-            onChange={(e) => setCustomAllergies(e.target.value)}
-            className="mt-1 w-full rounded border border-zinc-300 px-3 py-2 text-sm"
-            placeholder="e.g. Mustard, Lupin"
-          />
-        </div>
-      </fieldset>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="space-y-1">
-          <label htmlFor="skillLevel" className="block text-sm font-medium">
-            Cooking skill
-          </label>
-          <select
-            id="skillLevel"
-            value={skillLevel}
-            onChange={(e) => setSkillLevel(e.target.value as SkillLevel)}
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm"
-          >
-            <option value="beginner">Beginner</option>
-            <option value="intermediate">Intermediate</option>
-            <option value="advanced">Advanced</option>
-          </select>
-        </div>
-
-        <div className="space-y-1">
-          <label htmlFor="maxCookTime" className="block text-sm font-medium">
-            Max cook time (mins)
-          </label>
-          <select
-            id="maxCookTime"
-            value={maxCookTime}
-            onChange={(e) => setMaxCookTime(Number(e.target.value))}
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm"
-          >
-            <option value={15}>15 minutes</option>
-            <option value={30}>30 minutes</option>
-            <option value={45}>45 minutes</option>
-            <option value={60}>60 minutes</option>
-            <option value={90}>90 minutes</option>
-          </select>
-        </div>
-
-        <div className="space-y-1">
-          <label htmlFor="defaultServings" className="block text-sm font-medium">
-            Default servings
-          </label>
-          <input
-            id="defaultServings"
-            type="number"
-            min={1}
-            max={20}
-            value={defaultServings}
-            onChange={(e) =>
-              setDefaultServings(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
-            }
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm"
-          />
+            </div>
+          )}
         </div>
       </div>
 
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Preferred cuisines</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {CUISINE_OPTIONS.map((cuisine) => (
-            <label key={cuisine} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={preferredCuisines.includes(cuisine)}
-                onChange={() =>
-                  setPreferredCuisines((prev) => toggleItem(prev, cuisine))
-                }
-              />
-              <span>{cuisine}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      {/* 2x2 Preferences Grid */}
+      <div className="grid gap-5 md:grid-cols-2">
+        {/* Dietary preferences */}
+        <fieldset className="journal-card space-y-4 rounded-3xl p-6">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#70463F] bg-[#70463F] text-sm text-white">
+              &#127807;
+            </span>
+            <div>
+              <legend className="font-display text-lg font-bold text-[#70463F]">
+                Dietary preferences
+              </legend>
+              <p className="text-xs text-[#70463F]/75">
+                Select any eating styles you follow.
+              </p>
+            </div>
+          </div>
 
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded bg-[#C2592B] px-5 py-2 text-sm font-medium text-white hover:bg-[#A6471E] disabled:opacity-50"
-      >
-        {saving
-          ? "Saving..."
-          : mode === "onboarding"
-            ? "Save & continue"
-            : "Save preferences"}
-      </button>
+          <div className="flex flex-wrap gap-2">
+            {DIETARY_OPTIONS.map((option) => {
+              const checked = dietaryPreferences.includes(option);
+              return (
+                <label
+                  key={option}
+                  className={`cursor-pointer rounded-full border-[1.5px] px-4 py-1.5 text-sm font-medium transition-colors ${
+                    checked
+                      ? "border-[#70463F] bg-[#D98289] font-semibold text-[#70463F]"
+                      : "border-[#70463F]/50 bg-[#FFF5E9]/70 text-[#70463F] hover:border-[#70463F] hover:bg-white"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={checked}
+                    onChange={() =>
+                      setDietaryPreferences((prev) => toggleItem(prev, option))
+                    }
+                  />
+                  {option}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* Allergies to avoid */}
+        <fieldset className="journal-card space-y-4 rounded-3xl p-6">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#70463F] bg-[#D98289] text-sm font-bold text-[#70463F]">
+              !
+            </span>
+            <div>
+              <legend className="font-display text-lg font-bold text-[#70463F]">
+                Allergies to avoid
+              </legend>
+              <p className="text-xs text-[#70463F]/75">
+                Chefora strictly blocks these ingredients and derivatives.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {ALLERGY_OPTIONS.map((allergy) => {
+              const checked = selectedAllergies.includes(allergy);
+              return (
+                <label
+                  key={allergy}
+                  className={`cursor-pointer rounded-full border-[1.5px] px-4 py-1.5 text-sm font-medium transition-colors ${
+                    checked
+                      ? "border-[#70463F] bg-[#D98289] font-semibold text-[#70463F]"
+                      : "border-[#70463F]/50 bg-[#FFF5E9]/70 text-[#70463F] hover:border-[#70463F] hover:bg-white"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={checked}
+                    onChange={() =>
+                      setSelectedAllergies((prev) => toggleItem(prev, allergy))
+                    }
+                  />
+                  {allergy}
+                </label>
+              );
+            })}
+          </div>
+
+          <div className="pt-1">
+            <label
+              htmlFor="customAllergies"
+              className="block text-xs font-semibold text-[#70463F]/80"
+            >
+              Other allergies or exclusions (comma-separated)
+            </label>
+            <input
+              id="customAllergies"
+              type="text"
+              value={customAllergies}
+              onChange={(e) => setCustomAllergies(e.target.value)}
+              className="mt-1.5 w-full rounded-2xl border-[1.5px] border-[#70463F]/50 bg-white px-3.5 py-2 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
+              placeholder="e.g. Mustard, Lupin"
+            />
+          </div>
+        </fieldset>
+
+        {/* Preferred cuisines */}
+        <fieldset className="journal-card space-y-4 rounded-3xl p-6">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#70463F] bg-[#FFF5E9] text-sm font-bold text-[#70463F]">
+              &#127869;
+            </span>
+            <div>
+              <legend className="font-display text-lg font-bold text-[#70463F]">
+                Preferred cuisines
+              </legend>
+              <p className="text-xs text-[#70463F]/75">
+                Used to rank CulinaryDB inspirations and tailor flavours.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {CUISINE_OPTIONS.map((cuisine) => {
+              const checked = preferredCuisines.includes(cuisine);
+              return (
+                <label
+                  key={cuisine}
+                  className={`cursor-pointer rounded-full border-[1.5px] px-4 py-1.5 text-sm font-medium transition-colors ${
+                    checked
+                      ? "border-[#70463F] bg-[#D98289] font-semibold text-[#70463F]"
+                      : "border-[#70463F]/50 bg-[#FFF5E9]/70 text-[#70463F] hover:border-[#70463F] hover:bg-white"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={checked}
+                    onChange={() =>
+                      setPreferredCuisines((prev) => toggleItem(prev, cuisine))
+                    }
+                  />
+                  {cuisine}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* Kitchen defaults */}
+        <div className="journal-card space-y-4 rounded-3xl p-6">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#70463F] bg-[#D98289] text-sm font-bold text-[#70463F]">
+              &#9201;
+            </span>
+            <div>
+              <h3 className="font-display text-lg font-bold text-[#70463F]">
+                Kitchen defaults
+              </h3>
+              <p className="text-xs text-[#70463F]/75">
+                Your typical skill comfort, time budget, and servings.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <label
+                htmlFor="skillLevel"
+                className="block text-xs font-semibold text-[#70463F]/80"
+              >
+                Cooking skill level
+              </label>
+              <select
+                id="skillLevel"
+                value={skillLevel}
+                onChange={(e) => setSkillLevel(e.target.value as SkillLevel)}
+                className="w-full rounded-2xl border-[1.5px] border-[#70463F]/60 bg-white px-3.5 py-2.5 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
+              >
+                <option value="beginner">Beginner — Simple everyday steps</option>
+                <option value="intermediate">
+                  Intermediate — Comfortable with techniques
+                </option>
+                <option value="advanced">
+                  Advanced — Ready for complex recipes
+                </option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label
+                  htmlFor="maxCookTime"
+                  className="block text-xs font-semibold text-[#70463F]/80"
+                >
+                  Max cooking time
+                </label>
+                <select
+                  id="maxCookTime"
+                  value={maxCookTime}
+                  onChange={(e) => setMaxCookTime(Number(e.target.value))}
+                  className="w-full rounded-2xl border-[1.5px] border-[#70463F]/60 bg-white px-3.5 py-2.5 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
+                >
+                  <option value={15}>15 minutes</option>
+                  <option value={30}>30 minutes</option>
+                  <option value={45}>45 minutes</option>
+                  <option value={60}>60 minutes</option>
+                  <option value={90}>90 minutes</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="defaultServings"
+                  className="block text-xs font-semibold text-[#70463F]/80"
+                >
+                  Default servings
+                </label>
+                <div className="flex items-center justify-between rounded-2xl border-[1.5px] border-[#70463F]/60 bg-white px-2 py-1">
+                  <button
+                    type="button"
+                    aria-label="Decrease servings"
+                    onClick={() =>
+                      setDefaultServings((prev) => Math.max(1, prev - 1))
+                    }
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-base font-bold text-[#70463F] hover:bg-[#FFF5E9]"
+                  >
+                    &minus;
+                  </button>
+                  <input
+                    id="defaultServings"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={defaultServings}
+                    onChange={(e) =>
+                      setDefaultServings(
+                        Math.max(1, Math.min(20, Number(e.target.value) || 1))
+                      )
+                    }
+                    className="w-14 border-none bg-transparent text-center text-sm font-bold text-[#70463F] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Increase servings"
+                    onClick={() =>
+                      setDefaultServings((prev) => Math.min(20, prev + 1))
+                    }
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-base font-bold text-[#70463F] hover:bg-[#FFF5E9]"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={saving}
+          className="stitch-btn-primary rounded-full px-6 py-2.5 text-sm disabled:opacity-50"
+        >
+          {saving
+            ? "Saving..."
+            : mode === "onboarding"
+              ? "Save & open kitchen"
+              : "Save kitchen preferences"}
+        </button>
+      </div>
     </form>
   );
 }

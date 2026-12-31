@@ -118,6 +118,33 @@ export function IngredientScanner() {
   }
 
   useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("ingredients");
+    if (!raw) return;
+
+    const parsed = parseManualIngredients(raw);
+    if (parsed.length === 0) return;
+
+    const prefilled = toEditableRows(
+      parsed.map((name) => ({
+        name,
+        quantity: null,
+        unit: null,
+        confidence: null,
+      })),
+      () => {
+        nextRowSeqRef.current += 1;
+        return nextRowSeqRef.current;
+      }
+    );
+
+    setRows((prev) => (prev.length === 0 ? prefilled : prev));
+    setHasUnsavedEdits(true);
+    setNotice(
+      `Loaded ${parsed.length} ingredient(s) into your basket. Edit if needed and click Confirm ingredients.`
+    );
+  }, []);
+
+  useEffect(() => {
     let active = true;
     (async () => {
       try {
@@ -423,6 +450,32 @@ export function IngredientScanner() {
     }
   }
 
+  function handleQuickAddStaple(stapleName: string) {
+    setError(null);
+    setNotice(null);
+    setPendingDuplicate(null);
+    setPendingBatchDuplicates([]);
+
+    const existing = rows.find(
+      (row) => row.name.trim().toLowerCase() === stapleName.toLowerCase()
+    );
+    if (existing) {
+      setPendingDuplicate({
+        existingKey: existing.key,
+        existingName: existing.name.trim(),
+        existingQuantity: existing.quantity,
+        existingUnit: existing.unit,
+        candidateName: stapleName,
+        candidateQuantity: "",
+        candidateUnit: "",
+      });
+      return;
+    }
+
+    appendManualRows([{ name: stapleName, quantity: "", unit: "" }]);
+    setNotice(`Added "${stapleName}" to your ingredient list.`);
+  }
+
   function handleStartNew() {
     setError(null);
     setNotice(null);
@@ -561,217 +614,276 @@ export function IngredientScanner() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {error && (
-        <p className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+        <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-[#D98289]/25 p-3.5 text-sm font-medium text-[#70463F]">
           {error}
         </p>
       )}
       {notice && (
-        <p className="rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
-          {notice}
+        <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-white p-3.5 text-sm font-semibold text-[#70463F]">
+          &#10003; {notice}
         </p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      {/* Dual Input Workspace */}
+      <div className="grid gap-6 md:grid-cols-2">
+        {/* Upload Photo Card */}
         <form
           onSubmit={handleUpload}
-          className="space-y-4 rounded-lg border border-[#E7DFD3] bg-white p-5 shadow-xs"
+          className="journal-card flex flex-col justify-between gap-4 rounded-3xl p-6"
         >
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold">Upload a photo</h2>
-            <p className="text-xs text-[#5C554C]">
-              JPEG, PNG, or WebP · max 10 MB. AI detects visible ingredients.
-            </p>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#70463F] bg-[#D98289] text-sm text-[#70463F]">
+                  &#128247;
+                </span>
+                <h2 className="font-display text-lg font-bold text-[#70463F]">
+                  Scan with a photo
+                </h2>
+              </div>
+              <span className="rounded-full border border-[#70463F]/40 bg-[#FFF5E9] px-3 py-0.5 text-xs font-semibold text-[#70463F]">
+                AI Vision
+              </span>
+            </div>
+
+            <div className="rounded-2xl border-2 border-dashed border-[#D98289] bg-[#FFF5E9]/70 p-5 text-center">
+              <p className="font-display text-sm font-bold text-[#70463F]">
+                Choose your fridge or counter photo
+              </p>
+              <p className="mt-1 text-xs text-[#70463F]/75">
+                Supports JPEG, PNG, or WebP up to 10 MB.
+              </p>
+              <div className="mt-4">
+                <input
+                  id="ingredientPhoto"
+                  aria-label="Upload ingredient photo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleFileChange}
+                  className="block w-full cursor-pointer rounded-full border-[1.5px] border-[#70463F] bg-white px-3 py-1.5 text-xs text-[#70463F] file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-[#70463F] file:bg-[#D98289] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#70463F]"
+                />
+              </div>
+            </div>
+
+            {displayPreviewUrl && (
+              <div className="overflow-hidden rounded-2xl border-[1.5px] border-[#70463F] bg-[#FFF5E9] p-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={displayPreviewUrl}
+                  alt="Uploaded ingredients preview"
+                  className="mx-auto max-h-48 w-auto rounded-xl object-contain"
+                />
+              </div>
+            )}
           </div>
 
-          <input
-            id="ingredientPhoto"
-            aria-label="Upload ingredient photo"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={handleFileChange}
-            className="block w-full rounded border border-[#E7DFD3] bg-[#FAF7F2] px-2.5 py-1.5 text-sm"
-          />
-
-          {displayPreviewUrl && (
-            <div className="overflow-hidden rounded border border-[#E7DFD3] bg-[#FAF7F2] p-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={displayPreviewUrl}
-                alt="Uploaded ingredients preview"
-                className="max-h-48 w-auto rounded object-contain"
-              />
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={uploading || !selectedFile}
-            className="rounded bg-[#C2592B] px-4 py-2 text-sm font-medium text-white hover:bg-[#A6471E] disabled:opacity-50"
-          >
-            {uploading ? "Analyzing photo..." : "Upload & detect ingredients"}
-          </button>
+          <div className="space-y-3">
+            <p className="rounded-2xl border border-[#70463F]/30 bg-[#FFF5E9]/80 px-3.5 py-2 text-xs text-[#70463F]/80">
+              Tip: Spread ingredients out in bright kitchen light for the best
+              recognition accuracy.
+            </p>
+            <button
+              type="submit"
+              disabled={uploading || !selectedFile}
+              className="stitch-btn-primary w-full rounded-full px-5 py-2.5 text-sm disabled:opacity-50"
+            >
+              {uploading ? "Analyzing photo..." : "Upload & detect ingredients"}
+            </button>
+          </div>
         </form>
 
+        {/* Manual Entry Card */}
         <form
           onSubmit={handleManualAdd}
-          className="space-y-4 rounded-lg border border-[#E7DFD3] bg-white p-5 shadow-xs"
+          className="journal-card flex flex-col justify-between gap-4 rounded-3xl p-6"
         >
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold">Add ingredients manually</h2>
-            <p className="text-xs text-[#5C554C]">
-              Enter one ingredient or paste a comma/newline-separated list, then
-              press Enter or click Add.
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <textarea
-              ref={manualNameInputRef}
-              rows={2}
-              value={manualName}
-              onChange={(e) => {
-                setManualName(e.target.value);
-                if (pendingDuplicate) setPendingDuplicate(null);
-                if (pendingBatchDuplicates.length > 0) {
-                  setPendingBatchDuplicates([]);
-                }
-              }}
-              onKeyDown={handleManualKeyDown}
-              placeholder="e.g. tomato, onion, chilli, pasta"
-              aria-label="Manual ingredient name"
-              className="w-full rounded border border-[#E7DFD3] bg-white px-3 py-2 text-sm"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                step="any"
-                min="0"
-                value={manualQuantity}
-                onChange={(e) => setManualQuantity(e.target.value)}
-                placeholder="Qty (single item)"
-                aria-label="Manual ingredient quantity"
-                className="w-full rounded border border-[#E7DFD3] bg-white px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                value={manualUnit}
-                onChange={(e) => setManualUnit(e.target.value)}
-                placeholder="Unit (e.g. g, pcs, tbsp)"
-                aria-label="Manual ingredient unit"
-                className="w-full rounded border border-[#E7DFD3] bg-white px-3 py-2 text-sm"
-              />
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#70463F] bg-[#70463F] text-sm text-white">
+                  &#9998;
+                </span>
+                <h2 className="font-display text-lg font-bold text-[#70463F]">
+                  Type ingredients manually
+                </h2>
+              </div>
+              <span className="rounded-full border border-[#70463F]/40 bg-[#FFF5E9] px-3 py-0.5 text-xs font-semibold text-[#70463F]">
+                {rows.length} in basket
+              </span>
             </div>
+
+            <div className="space-y-2.5">
+              <textarea
+                ref={manualNameInputRef}
+                rows={2}
+                value={manualName}
+                onChange={(e) => {
+                  setManualName(e.target.value);
+                  if (pendingDuplicate) setPendingDuplicate(null);
+                  if (pendingBatchDuplicates.length > 0) {
+                    setPendingBatchDuplicates([]);
+                  }
+                }}
+                onKeyDown={handleManualKeyDown}
+                placeholder="e.g. tomato, onion, chilli, pasta (press Enter to add)"
+                aria-label="Manual ingredient name"
+                className="w-full rounded-2xl border-[1.5px] border-[#70463F]/60 bg-white px-4 py-2.5 text-sm focus:border-[#D98289] focus:outline-none"
+              />
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={manualQuantity}
+                  onChange={(e) => setManualQuantity(e.target.value)}
+                  placeholder="Qty (single item)"
+                  aria-label="Manual ingredient quantity"
+                  className="w-full rounded-full border-[1.5px] border-[#70463F]/50 bg-white px-4 py-2 text-sm focus:border-[#D98289] focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={manualUnit}
+                  onChange={(e) => setManualUnit(e.target.value)}
+                  placeholder="Unit (g, pcs, tbsp)"
+                  aria-label="Manual ingredient unit"
+                  className="w-full rounded-full border-[1.5px] border-[#70463F]/50 bg-white px-4 py-2 text-sm focus:border-[#D98289] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-[#70463F]/75">
+                Quick-add pantry staples:
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {["Eggs", "Olive Oil", "Garlic", "Lemon"].map((staple) => (
+                  <button
+                    key={staple}
+                    type="button"
+                    onClick={() => handleQuickAddStaple(staple)}
+                    className="rounded-full border border-[#70463F]/50 bg-[#FFF5E9] px-3 py-1 text-xs font-semibold text-[#70463F] transition-colors hover:border-[#70463F] hover:bg-white"
+                  >
+                    + {staple}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {pendingDuplicate && (
+              <div className="space-y-2 rounded-2xl border-[1.5px] border-[#70463F] bg-[#FFF5E9] p-3.5 text-xs text-[#70463F]">
+                <p className="font-semibold">
+                  &quot;{pendingDuplicate.existingName}&quot; is already in your
+                  list
+                  {pendingDuplicate.existingQuantity
+                    ? ` (${pendingDuplicate.existingQuantity}${
+                        pendingDuplicate.existingUnit
+                          ? ` ${pendingDuplicate.existingUnit}`
+                          : ""
+                      })`
+                    : ""}
+                  .
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {canMergeDuplicate && (
+                    <button
+                      type="button"
+                      onClick={handleMergeDuplicate}
+                      className="rounded-full border border-[#70463F] bg-[#D98289] px-3 py-1 font-semibold text-[#70463F]"
+                    >
+                      Add to existing (+{pendingDuplicate.candidateQuantity}
+                      {pendingDuplicate.candidateUnit
+                        ? ` ${pendingDuplicate.candidateUnit}`
+                        : ""}
+                      )
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      appendManualRows([
+                        {
+                          name: pendingDuplicate.candidateName,
+                          quantity: pendingDuplicate.candidateQuantity,
+                          unit: pendingDuplicate.candidateUnit,
+                        },
+                      ])
+                    }
+                    className="rounded-full border border-[#70463F] bg-white px-3 py-1 font-semibold text-[#70463F]"
+                  >
+                    Add as separate item
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingDuplicate(null)}
+                    className="px-2 py-1 font-medium underline"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {pendingBatchDuplicates.length > 0 && (
+              <div className="space-y-2 rounded-2xl border-[1.5px] border-[#70463F] bg-[#FFF5E9] p-3.5 text-xs text-[#70463F]">
+                <p className="font-semibold">
+                  Already in your list (not overwritten):{" "}
+                  {pendingBatchDuplicates.join(", ")}.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleAddBatchDuplicates}
+                    className="rounded-full border border-[#70463F] bg-white px-3 py-1 font-semibold text-[#70463F]"
+                  >
+                    Add duplicate(s) anyway
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingBatchDuplicates([])}
+                    className="px-2 py-1 font-medium underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <button
             type="submit"
-            className="rounded border border-[#C2592B] bg-white px-4 py-2 text-sm font-medium text-[#C2592B] hover:bg-[#FAF7F2]"
+            className="stitch-btn-secondary w-full rounded-full px-5 py-2.5 text-sm"
           >
-            Add ingredient
+            + Add ingredient
           </button>
-
-          {pendingDuplicate && (
-            <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
-              <p>
-                &quot;{pendingDuplicate.existingName}&quot; is already in your
-                list
-                {pendingDuplicate.existingQuantity
-                  ? ` (${pendingDuplicate.existingQuantity}${
-                      pendingDuplicate.existingUnit
-                        ? ` ${pendingDuplicate.existingUnit}`
-                        : ""
-                    })`
-                  : ""}
-                .
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {canMergeDuplicate && (
-                  <button
-                    type="button"
-                    onClick={handleMergeDuplicate}
-                    className="rounded bg-zinc-900 px-2.5 py-1 text-white"
-                  >
-                    Add to existing (+{pendingDuplicate.candidateQuantity}
-                    {pendingDuplicate.candidateUnit
-                      ? ` ${pendingDuplicate.candidateUnit}`
-                      : ""}
-                    )
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    appendManualRows([
-                      {
-                        name: pendingDuplicate.candidateName,
-                        quantity: pendingDuplicate.candidateQuantity,
-                        unit: pendingDuplicate.candidateUnit,
-                      },
-                    ])
-                  }
-                  className="rounded border border-zinc-400 bg-white px-2.5 py-1"
-                >
-                  Add as separate item
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPendingDuplicate(null)}
-                  className="px-2 py-1 underline"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
-          {pendingBatchDuplicates.length > 0 && (
-            <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
-              <p>
-                Already in your list (not overwritten):{" "}
-                {pendingBatchDuplicates.join(", ")}.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={handleAddBatchDuplicates}
-                  className="rounded border border-zinc-400 bg-white px-2.5 py-1"
-                >
-                  Add duplicate(s) anyway
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPendingBatchDuplicates([])}
-                  className="px-2 py-1 underline"
-                >
-                  Dismiss
-                </button>
-              </div>
-            </div>
-          )}
         </form>
       </div>
 
-      <section className="space-y-4 rounded-lg border border-[#E7DFD3] bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Ingredient Basket / Confirmation Section */}
+      <section className="journal-card space-y-5 rounded-3xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold">
-              Your ingredient list ({rows.length})
+            <p className="font-hand text-base font-bold text-[#70463F]">
+              Step 2 &middot; Review &amp; edit
+            </p>
+            <h2 className="font-display text-xl font-bold text-[#70463F]">
+              Your ingredient basket ({rows.length})
             </h2>
-            <p className="text-xs text-[#5C554C]">
+            <p className="text-xs text-[#70463F]/75">
               {activeScan
                 ? `Active record: ${
                     activeScan.image_storage_path ? "Photo scan" : "Manual list"
                   } · Status: ${activeScan.status}`
-                : "Manual list (not yet saved)"}
+                : "Manual list (click Confirm ingredients before generating)"}
             </p>
           </div>
           {(rows.length > 0 || activeScan) && (
             <button
               type="button"
               onClick={handleStartNew}
-              className="rounded border border-[#E7DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1F1D1A] hover:border-[#C2592B]"
+              className="rounded-full border-[1.5px] border-[#70463F]/60 bg-[#FFF5E9] px-4 py-1.5 text-xs font-semibold text-[#70463F] transition-colors hover:border-[#70463F] hover:bg-white"
             >
               Clear &amp; start new
             </button>
@@ -779,16 +891,16 @@ export function IngredientScanner() {
         </div>
 
         {rows.length === 0 ? (
-          <p className="rounded border border-dashed border-[#E7DFD3] bg-[#FAF7F2] p-4 text-sm text-[#5C554C]">
-            No ingredients added yet. Upload a photo or add ingredients manually
-            above to build your confirmed list.
-          </p>
+          <div className="rounded-2xl border-2 border-dashed border-[#70463F]/35 bg-[#FFF5E9]/70 p-6 text-center text-sm text-[#70463F]/80">
+            Your ingredient basket is empty. Upload a photo or add ingredients
+            manually above to start cooking.
+          </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {rows.map((row) => (
               <div
                 key={row.key}
-                className="grid grid-cols-1 gap-2 rounded border border-[#E7DFD3] bg-[#FAF7F2] p-3 sm:grid-cols-12 sm:items-center"
+                className="grid grid-cols-1 gap-2.5 rounded-2xl border-[1.5px] border-[#70463F]/40 bg-[#FFF5E9]/75 p-3 sm:grid-cols-12 sm:items-center"
               >
                 <input
                   type="text"
@@ -796,7 +908,7 @@ export function IngredientScanner() {
                   onChange={(e) => updateRow(row.key, { name: e.target.value })}
                   placeholder="Ingredient name"
                   aria-label="Ingredient name"
-                  className="rounded border border-[#E7DFD3] bg-white px-2.5 py-1.5 text-sm sm:col-span-5"
+                  className="rounded-full border border-[#70463F]/50 bg-white px-3.5 py-1.5 text-sm sm:col-span-5"
                 />
                 <input
                   type="number"
@@ -808,26 +920,26 @@ export function IngredientScanner() {
                   }
                   placeholder="Qty"
                   aria-label="Quantity"
-                  className="rounded border border-[#E7DFD3] bg-white px-2.5 py-1.5 text-sm sm:col-span-2"
+                  className="rounded-full border border-[#70463F]/50 bg-white px-3.5 py-1.5 text-sm sm:col-span-2"
                 />
                 <input
                   type="text"
                   value={row.unit}
                   onChange={(e) => updateRow(row.key, { unit: e.target.value })}
-                  placeholder="Unit (e.g. g, pcs)"
+                  placeholder="Unit (g, pcs)"
                   aria-label="Unit"
-                  className="rounded border border-[#E7DFD3] bg-white px-2.5 py-1.5 text-sm sm:col-span-3"
+                  className="rounded-full border border-[#70463F]/50 bg-white px-3.5 py-1.5 text-sm sm:col-span-3"
                 />
                 <div className="flex items-center justify-between gap-2 sm:col-span-2 sm:justify-end">
-                  <span className="text-xs text-[#5C554C]">
+                  <span className="rounded-full border border-[#70463F]/30 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#70463F]">
                     {row.confidence != null
-                      ? `${Math.round(row.confidence * 100)}%`
+                      ? `${Math.round(row.confidence * 100)}% AI`
                       : "Manual"}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeRow(row.key)}
-                    className="text-xs text-red-700 underline"
+                    className="rounded-full px-2 py-0.5 text-xs font-semibold text-[#70463F] underline hover:bg-white"
                   >
                     Remove
                   </button>
@@ -837,64 +949,72 @@ export function IngredientScanner() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 pt-2">
-          <button
-            type="button"
-            onClick={handleConfirm}
-            disabled={confirming || generating || rows.length === 0}
-            className="rounded border border-[#C2592B] bg-white px-4 py-2 text-sm font-medium text-[#C2592B] hover:bg-[#FAF7F2] disabled:opacity-50"
-          >
-            {confirming ? "Saving..." : "Confirm ingredients"}
-          </button>
-          <button
-            type="button"
-            onClick={handleGenerateRecipes}
-            disabled={
-              generating ||
-              confirming ||
-              rows.length === 0 ||
-              activeScan?.status !== "confirmed" ||
-              hasUnsavedEdits
-            }
-            className="rounded bg-[#C2592B] px-4 py-2 text-sm font-medium text-white hover:bg-[#A6471E] disabled:opacity-50"
-          >
-            {generating ? "Generating 3 recipes..." : "Generate 3 Recipes"}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#70463F]/20 pt-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={confirming || generating || rows.length === 0}
+              className="stitch-btn-secondary rounded-full px-5 py-2 text-sm disabled:opacity-50"
+            >
+              {confirming ? "Saving..." : "Confirm ingredients"}
+            </button>
+            <button
+              type="button"
+              onClick={handleGenerateRecipes}
+              disabled={
+                generating ||
+                confirming ||
+                rows.length === 0 ||
+                activeScan?.status !== "confirmed" ||
+                hasUnsavedEdits
+              }
+              className="stitch-btn-primary rounded-full px-6 py-2 text-sm disabled:opacity-50"
+            >
+              {generating ? "Cooking up 3 recipes..." : "Generate 3 Recipes"}
+            </button>
+          </div>
+
           {activeScan?.status === "confirmed" && !hasUnsavedEdits ? (
-            <span className="text-xs text-emerald-700">
-              Confirmed ({activeScan.confirmed_ingredients?.length ?? 0} saved)
+            <span className="rounded-full border border-[#70463F] bg-[#FFF5E9] px-3 py-1 text-xs font-semibold text-[#70463F]">
+              &#10003; Confirmed ({activeScan.confirmed_ingredients?.length ?? 0}{" "}
+              saved)
             </span>
           ) : (
             rows.length > 0 && (
-              <span className="text-xs text-[#5C554C]">
-                Confirm your list to enable recipe generation.
+              <span className="text-xs text-[#70463F]/75">
+                Confirm your basket to unlock 3-recipe generation.
               </span>
             )
           )}
         </div>
       </section>
 
+      {/* 3 Generated Recipe Option Cards */}
       {generatedRecipes.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <section className="animate-fade-up space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[#1F1D1A]">
+              <span className="inline-flex rounded-full border border-[#70463F] bg-[#D98289] px-3 py-0.5 font-hand text-base font-bold text-[#70463F]">
+                Fresh from your pantry
+              </span>
+              <h2 className="mt-1 font-display text-2xl font-bold text-[#70463F]">
                 Choose a Recipe ({generatedRecipes.length} Options)
               </h2>
-              <p className="text-xs text-[#5C554C]">
-                Click any card to view full ingredients, step-by-step
-                instructions, and nutrition details.
+              <p className="text-xs text-[#70463F]/80">
+                Click any card to open full ingredients, step-by-step
+                instructions, and USDA nutrition details.
               </p>
             </div>
             <Link
               href="/recipes"
-              className="text-xs font-medium text-[#C2592B] underline hover:text-[#A6471E]"
+              className="rounded-full border-[1.5px] border-[#70463F] bg-white px-4 py-1.5 text-xs font-semibold text-[#70463F] hover:bg-[#FFF5E9]"
             >
-              View all in My Recipes
+              View all in My Recipes &rarr;
             </Link>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-5 md:grid-cols-3">
             {generatedRecipes.map((recipe) => {
               const totalMinutes =
                 (recipe.prep_time_minutes ?? 0) +
@@ -903,48 +1023,53 @@ export function IngredientScanner() {
                 recipe.nutrition_per_serving?.calories_kcal != null
                   ? `${Math.round(recipe.nutrition_per_serving.calories_kcal)} kcal / serving`
                   : "Calories unavailable";
+              const ragCount = recipe.rag_source_ids?.length ?? 0;
 
               return (
                 <article
                   key={recipe.id}
-                  className="flex flex-col justify-between rounded-lg border border-[#E7DFD3] bg-white shadow-sm transition-colors hover:border-[#C2592B]"
+                  className="journal-card flex flex-col justify-between overflow-hidden rounded-3xl transition-transform duration-150 hover:-translate-y-0.5"
                 >
                   <Link
                     href={`/recipes/${recipe.id}`}
-                    className="block flex-1 space-y-3 p-4"
+                    className="block flex-1 space-y-3 p-5"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-base font-semibold leading-snug text-[#1F1D1A]">
-                        {recipe.title}
-                      </h3>
-                      {recipe.difficulty && (
-                        <span className="shrink-0 rounded bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-medium capitalize text-[#92400E]">
-                          {recipe.difficulty}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded-full border border-[#70463F] bg-[#70463F] px-2.5 py-0.5 text-[11px] font-semibold capitalize text-white">
+                        {recipe.difficulty}
+                      </span>
+                      {ragCount > 0 && (
+                        <span className="rounded-full border border-[#70463F]/40 bg-[#FFF5E9] px-2.5 py-0.5 text-[11px] font-medium text-[#70463F]">
+                          CulinaryDB inspired
                         </span>
                       )}
                     </div>
 
+                    <h3 className="font-display text-lg font-bold leading-snug text-[#70463F]">
+                      {recipe.title}
+                    </h3>
+
                     {recipe.description && (
-                      <p className="line-clamp-3 text-sm text-[#5C554C]">
+                      <p className="line-clamp-3 text-sm leading-relaxed text-[#70463F]/80">
                         {recipe.description}
                       </p>
                     )}
 
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5C554C]">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#70463F]/20 pt-3 text-xs font-medium text-[#70463F]/85">
                       <span>
                         {totalMinutes > 0
                           ? `${totalMinutes} min`
                           : "Time varies"}
                       </span>
-                      <span>&bull;</span>
+                      <span aria-hidden="true">&bull;</span>
                       <span>{calories}</span>
                     </div>
                   </Link>
 
-                  <div className="flex items-center justify-between border-t border-[#E7DFD3] px-4 py-2.5">
+                  <div className="flex items-center justify-between border-t-[1.5px] border-[#70463F]/25 bg-[#FFF5E9]/70 px-5 py-3">
                     <Link
                       href={`/recipes/${recipe.id}`}
-                      className="text-xs font-medium text-[#C2592B] hover:underline"
+                      className="text-xs font-bold text-[#70463F] underline decoration-[#D98289] decoration-2 underline-offset-4 hover:text-[#D98289]"
                     >
                       Open recipe &rarr;
                     </Link>
@@ -952,10 +1077,10 @@ export function IngredientScanner() {
                       type="button"
                       disabled={pinningId === recipe.id}
                       onClick={() => handleTogglePinRecipe(recipe)}
-                      className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                      className={`rounded-full border-[1.5px] px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
                         recipe.is_favorite
-                          ? "border-amber-300 bg-[#FEF3C7] text-[#92400E]"
-                          : "border-[#E7DFD3] bg-white text-[#1F1D1A] hover:bg-[#FAF7F2]"
+                          ? "border-[#70463F] bg-[#D98289] text-[#70463F]"
+                          : "border-[#70463F]/60 bg-white text-[#70463F] hover:border-[#70463F]"
                       }`}
                     >
                       {pinningId === recipe.id
@@ -972,19 +1097,24 @@ export function IngredientScanner() {
         </section>
       )}
 
+      {/* Recent Scans History */}
       {!loadingHistory && recentScans.length > 0 && (
-        <section className="space-y-2 rounded-lg border border-[#E7DFD3] bg-white p-4 text-sm">
-          <h3 className="font-medium">Recent ingredient lists</h3>
-          <ul className="space-y-1">
+        <section className="journal-card space-y-3 rounded-3xl p-5 text-sm">
+          <h3 className="font-display text-base font-bold text-[#70463F]">
+            Recent ingredient lists
+          </h3>
+          <ul className="divide-y divide-[#70463F]/15">
             {recentScans.map((scan) => (
               <li
                 key={scan.id}
-                className="flex items-center justify-between gap-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
               >
-                <span className="text-[#5C554C]">
-                  {new Date(scan.created_at).toLocaleString()} ·{" "}
-                  {scan.image_storage_path ? "Photo" : "Manual"} ·{" "}
-                  {scan.status} ·{" "}
+                <span className="text-[#70463F]/85">
+                  {new Date(scan.created_at).toLocaleString()} &middot;{" "}
+                  <span className="font-semibold text-[#70463F]">
+                    {scan.image_storage_path ? "Photo" : "Manual"}
+                  </span>{" "}
+                  &middot; {scan.status} &middot;{" "}
                   {
                     (scan.confirmed_ingredients ?? scan.detected_ingredients)
                       .length
@@ -994,7 +1124,7 @@ export function IngredientScanner() {
                 <button
                   type="button"
                   onClick={() => handleSelectRecent(scan.id)}
-                  className="font-medium text-[#C2592B] underline"
+                  className="rounded-full border border-[#70463F]/50 bg-[#FFF5E9] px-3 py-1 font-semibold text-[#70463F] hover:border-[#70463F] hover:bg-[#D98289]/30"
                 >
                   Open
                 </button>

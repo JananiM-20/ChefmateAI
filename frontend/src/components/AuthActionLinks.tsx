@@ -7,7 +7,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type AuthState = "checking" | "signed_in" | "signed_out";
 
-export function AuthActionLinks() {
+export function AuthActionLinks({ compact = false }: { compact?: boolean }) {
   const [authState, setAuthState] = useState<AuthState>("checking");
 
   useEffect(() => {
@@ -40,29 +40,46 @@ export function AuthActionLinks() {
   }, []);
 
   if (authState === "checking") {
-    return <div className="h-9" aria-hidden="true" />;
+    return (
+      <div
+        className={compact ? "h-10 w-40" : "h-11 w-64"}
+        aria-hidden="true"
+      />
+    );
   }
 
+  const sizeClasses = compact
+    ? "px-4 py-2 text-xs sm:text-sm"
+    : "px-6 py-2.5 text-sm";
+
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       {authState === "signed_in" ? (
-        <Link
-          href="/dashboard"
-          className="rounded bg-[#C2592B] px-4 py-2 text-sm font-medium text-white hover:bg-[#A6471E]"
-        >
-          Go to Dashboard
-        </Link>
+        <>
+          <Link
+            href="/scan"
+            className={`stitch-btn-primary inline-flex items-center gap-2 rounded-full font-bold ${sizeClasses}`}
+          >
+            Create a recipe
+          </Link>
+          <Link
+            href="/dashboard"
+            className={`stitch-btn-secondary inline-flex items-center rounded-full font-semibold ${sizeClasses}`}
+          >
+            Go to Dashboard
+          </Link>
+        </>
       ) : (
         <>
           <Link
             href="/login"
-            className="rounded bg-[#C2592B] px-4 py-2 text-sm font-medium text-white hover:bg-[#A6471E]"
+            className={`stitch-btn-primary inline-flex items-center rounded-full font-bold ${sizeClasses}`}
           >
             Log in
           </Link>
           <Link
             href="/signup"
-            className="rounded border border-[#E7DFD3] bg-white px-4 py-2 text-sm font-medium text-[#1F1D1A] hover:border-[#C2592B]"
+            className={`stitch-btn-secondary inline-flex items-center rounded-full font-semibold ${sizeClasses}`}
           >
             Create account
           </Link>

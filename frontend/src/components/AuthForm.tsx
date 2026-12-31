@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { ChefCapLogo } from "@/components/CheforaBrand";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -126,18 +127,30 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-6 rounded-lg border border-[#E7DFD3] bg-white p-6 text-[#1F1D1A] shadow-xs">
-      <div className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wider text-[#C2592B]">
-          Chefora
-        </p>
-        <h1 className="text-xl font-semibold">
-          {mode === "login" ? "Log in to your account" : "Create your account"}
-        </h1>
+    <div className="journal-card animate-fade-up mx-auto w-full max-w-md space-y-6 rounded-3xl p-7 text-[#70463F] sm:p-8">
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <p className="font-hand text-lg font-bold text-[#D98289]">
+            Welcome back to Chefora
+          </p>
+          <h1 className="font-display text-2xl font-bold text-[#70463F]">
+            {mode === "login"
+              ? "Open your kitchen journal"
+              : "Start your cooking journal"}
+          </h1>
+          <p className="text-xs text-[#70463F]/80">
+            {mode === "login"
+              ? "Sign in to scan ingredients, generate recipes, and view saved favourites."
+              : "Create an account to save your food profile and recipes."}
+          </p>
+        </div>
+        <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-[#70463F] bg-[#FFF5E9]">
+          <ChefCapLogo className="h-7 w-7" />
+        </span>
       </div>
 
       {(configMissing || !supabaseReady) && (
-        <p className="rounded border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+        <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-[#FFF5E9] p-3 text-xs text-[#70463F]">
           Supabase environment variables are not configured yet. Copy{" "}
           <code>frontend/.env.example</code> to <code>frontend/.env.local</code>{" "}
           and add your Supabase URL and anon key.
@@ -145,21 +158,24 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
       )}
 
       {error && (
-        <p className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+        <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-[#D98289]/30 p-3 text-sm font-semibold text-[#70463F]">
           {error}
         </p>
       )}
 
       {notice && (
-        <p className="rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
-          {notice}
+        <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-[#FFF5E9] p-3 text-sm font-semibold text-[#70463F]">
+          &#10003; {notice}
         </p>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {mode === "signup" && (
-          <div className="space-y-1">
-            <label htmlFor="displayName" className="block text-sm font-medium">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="displayName"
+              className="block text-sm font-semibold text-[#70463F]"
+            >
               Name
             </label>
             <input
@@ -169,14 +185,17 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
               maxLength={80}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full rounded border border-zinc-300 px-3 py-2 text-sm"
+              className="w-full rounded-2xl border-[1.5px] border-[#70463F] px-4 py-2.5 text-sm focus:bg-[#FFF5E9]/40 focus:outline-none"
               placeholder="Your name"
             />
           </div>
         )}
 
-        <div className="space-y-1">
-          <label htmlFor="email" className="block text-sm font-medium">
+        <div className="space-y-1.5">
+          <label
+            htmlFor="email"
+            className="block text-sm font-semibold text-[#70463F]"
+          >
             Email
           </label>
           <input
@@ -186,13 +205,16 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm"
+            className="w-full rounded-2xl border-[1.5px] border-[#70463F] px-4 py-2.5 text-sm focus:bg-[#FFF5E9]/40 focus:outline-none"
             placeholder="you@example.com"
           />
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="password" className="block text-sm font-medium">
+        <div className="space-y-1.5">
+          <label
+            htmlFor="password"
+            className="block text-sm font-semibold text-[#70463F]"
+          >
             Password
           </label>
           <input
@@ -203,7 +225,7 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
             autoComplete={mode === "login" ? "current-password" : "new-password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded border border-zinc-300 px-3 py-2 text-sm"
+            className="w-full rounded-2xl border-[1.5px] border-[#70463F] px-4 py-2.5 text-sm focus:bg-[#FFF5E9]/40 focus:outline-none"
             placeholder="Minimum 8 characters"
           />
         </div>
@@ -211,7 +233,7 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded bg-[#C2592B] px-4 py-2 text-sm font-medium text-white hover:bg-[#A6471E] disabled:opacity-50"
+          className="stitch-btn-primary w-full rounded-full px-5 py-2.5 text-sm font-bold disabled:opacity-50"
         >
           {loading
             ? "Please wait..."
@@ -226,21 +248,27 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
           type="button"
           onClick={handleGoogleLogin}
           disabled={loading}
-          className="w-full rounded border border-zinc-300 px-4 py-2 text-sm font-medium disabled:opacity-50"
+          className="stitch-btn-secondary w-full rounded-full bg-[#FFF5E9] px-5 py-2.5 text-sm font-semibold disabled:opacity-50"
         >
           Continue with Google
         </button>
       )}
 
-      <div className="flex flex-col gap-2 text-xs text-zinc-600">
+      <div className="flex flex-col gap-2 border-t border-[#70463F]/20 pt-4 text-xs text-[#70463F]/85">
         {mode === "login" ? (
           <>
-            <Link href="/forgot-password" className="underline">
+            <Link
+              href="/forgot-password"
+              className="font-semibold underline decoration-[#D98289] decoration-2"
+            >
               Forgot your password?
             </Link>
             <span>
               Don&apos;t have an account?{" "}
-              <Link href="/signup" className="underline">
+              <Link
+                href="/signup"
+                className="font-bold text-[#70463F] underline decoration-[#D98289] decoration-2"
+              >
                 Sign up
               </Link>
             </span>
@@ -248,7 +276,10 @@ export function AuthForm({ mode, nextPath, configMissing }: AuthFormProps) {
         ) : (
           <span>
             Already have an account?{" "}
-            <Link href="/login" className="underline">
+            <Link
+              href="/login"
+              className="font-bold text-[#70463F] underline decoration-[#D98289] decoration-2"
+            >
               Log in
             </Link>
           </span>
