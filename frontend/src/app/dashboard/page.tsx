@@ -11,6 +11,7 @@ import {
 } from "@/components/CheforaBrand";
 import { DashboardQuickCheck } from "@/components/DashboardQuickCheck";
 import { DashboardRecipeShowcase } from "@/components/DashboardRecipeShowcase";
+import { RevealOnScroll } from "@/components/RevealOnScroll";
 import { fetchRecipes, type RecipeData } from "@/lib/api/recipes";
 import { requireAuthenticatedMe } from "@/lib/supabase/auth-server";
 
@@ -48,7 +49,11 @@ async function DashboardContent() {
 
   return (
     <>
-      <AppNav active="dashboard" userName={displayName} />
+      <AppNav
+        active="dashboard"
+        userName={displayName}
+        userEmail={me?.profile.email ?? userEmail}
+      />
 
       <div className="flex flex-1 flex-col overflow-x-hidden">
         {backendError && (
@@ -63,10 +68,10 @@ async function DashboardContent() {
         <section className="mx-auto w-full max-w-6xl px-4 pb-12 pt-8 sm:px-6 lg:pb-16 lg:pt-12">
           <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
             {/* Left Copy & CTAs */}
-            <div className="space-y-6 lg:col-span-6">
+            <div className="animate-fade-up space-y-6 lg:col-span-6">
               <div className="flex flex-wrap items-center gap-2.5">
                 <div className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-[#70463F] bg-white px-4 py-1 shadow-[2px_2px_0_#70463F]">
-                  <SparkleDoodle className="h-3.5 w-3.5" />
+                  <SparkleDoodle className="animate-sparkle-twinkle h-3.5 w-3.5" />
                   <span className="font-hand text-base font-bold leading-none text-[#70463F]">
                     Your cozy AI cooking journal
                   </span>
@@ -76,26 +81,29 @@ async function DashboardContent() {
                 </span>
               </div>
 
-              <h1 className="font-display text-5xl font-bold leading-[1.03] tracking-tight text-[#70463F] sm:text-6xl lg:text-[4rem]">
+              <h1 className="font-display text-[2.25rem] font-bold leading-[1.06] tracking-tight text-[#70463F] sm:text-5xl lg:text-[4rem]">
                 A little{" "}
                 <span className="relative inline-block">
                   <span className="relative z-10">magic</span>
-                  <BrushUnderline className="absolute -bottom-1 left-0 right-0 z-0 h-3.5 w-full" />
+                  <BrushUnderline
+                    animate
+                    className="absolute -bottom-1 left-0 right-0 z-0 h-3.5 w-full"
+                  />
                 </span>
                 <br />
                 in every meal.
               </h1>
 
-              <p className="max-w-lg text-base leading-relaxed text-[#70463F]/85">
+              <p className="max-w-lg text-sm leading-relaxed text-[#70463F]/85 sm:text-base">
                 Turn the ingredients you have into something delicious. Snap a
                 quick photo of your fridge or pantry, and Chefora whisks up
                 warm, step-by-step recipes tailored to your kitchen.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
                 <Link
                   href="/scan"
-                  className="stitch-btn-primary inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold"
+                  className="stitch-btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold sm:w-auto"
                 >
                   <svg
                     viewBox="0 0 20 20"
@@ -121,7 +129,7 @@ async function DashboardContent() {
 
                 <Link
                   href="/recipes"
-                  className="stitch-btn-secondary inline-flex items-center justify-center rounded-full px-6 py-3 text-sm font-bold"
+                  className="stitch-btn-secondary inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-6 py-3 text-sm font-bold sm:w-auto"
                 >
                   Explore recipes
                 </Link>
@@ -130,11 +138,11 @@ async function DashboardContent() {
 
             {/* Right Overlapping Rotated Collage + Badge + Doodles */}
             <div className="relative lg:col-span-6">
-              <StrawberryDoodle className="absolute -left-2 -top-4 z-20 h-9 w-9" />
+              <StrawberryDoodle className="animate-gentle-float absolute left-0 -top-3 z-20 h-8 w-8 sm:-left-2 sm:-top-4 sm:h-9 sm:w-9" />
 
-              <div className="grid grid-cols-12 items-start gap-4">
-                <div className="col-span-7 space-y-4">
-                  <div className="-rotate-1 overflow-hidden rounded-3xl border-[1.5px] border-[#70463F] bg-white p-1.5 shadow-[4px_5px_0_#70463F]">
+              <div className="grid grid-cols-12 items-start gap-3 sm:gap-4">
+                <div className="col-span-12 space-y-3 sm:col-span-7 sm:space-y-4">
+                  <div className="animate-stagger-1 -rotate-1 overflow-hidden rounded-3xl border-[1.5px] border-[#70463F] bg-white p-1.5 shadow-[4px_5px_0_#70463F] transition-transform duration-300 hover:rotate-0">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src="/images/hero-pasta.jpg"
@@ -142,18 +150,18 @@ async function DashboardContent() {
                       className="h-44 w-full rounded-2xl object-cover sm:h-52"
                     />
                   </div>
-                  <div className="rotate-1 overflow-hidden rounded-3xl border-[1.5px] border-[#70463F] bg-white p-1.5 shadow-[4px_5px_0_#70463F]">
+                  <div className="animate-stagger-2 rotate-1 overflow-hidden rounded-3xl border-[1.5px] border-[#70463F] bg-white p-1.5 shadow-[4px_5px_0_#70463F] transition-transform duration-300 hover:rotate-0">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src="/images/hero-bowl.jpg"
                       alt="Grain bowl with roasted sweet potato, avocado, and soft egg"
-                      className="h-36 w-full rounded-2xl object-cover sm:h-40"
+                      className="h-40 w-full rounded-2xl object-cover"
                     />
                   </div>
                 </div>
 
-                <div className="col-span-5 flex flex-col gap-4 pt-5">
-                  <div className="rotate-2 overflow-hidden rounded-3xl border-[1.5px] border-[#70463F] bg-white p-1.5 shadow-[4px_5px_0_#70463F]">
+                <div className="col-span-12 flex flex-col gap-3 sm:col-span-5 sm:gap-4 sm:pt-5">
+                  <div className="animate-stagger-3 rotate-1 sm:rotate-2 overflow-hidden rounded-3xl border-[1.5px] border-[#70463F] bg-white p-1.5 shadow-[4px_5px_0_#70463F] transition-transform duration-300 hover:rotate-0">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src="/images/hero-galette.jpg"
@@ -164,7 +172,7 @@ async function DashboardContent() {
 
                   <Link
                     href="/recipes"
-                    className="-ml-4 -mt-2 block rounded-3xl border-[1.5px] border-[#70463F] bg-[#D98289] p-4 text-[#70463F] shadow-[3px_4px_0_#70463F]"
+                    className="stitch-btn-primary ml-0 mt-0 block rounded-3xl p-4 sm:-ml-4 sm:-mt-2"
                   >
                     <div className="flex items-start gap-2.5">
                       <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#70463F] bg-white">
@@ -197,32 +205,40 @@ async function DashboardContent() {
                 </div>
               </div>
 
-              <SparkleDoodle className="absolute -bottom-3 right-3 h-7 w-7" />
+              <SparkleDoodle className="animate-sparkle-twinkle absolute -bottom-2 right-1 h-6 w-6 sm:-bottom-3 sm:right-3 sm:h-7 sm:w-7" />
             </div>
           </div>
         </section>
 
         {/* Section 2: Full-Bleed Strawberry Blush Pink Ticker Ribbon */}
         <div className="overflow-hidden border-y-[1.5px] border-[#70463F] bg-[#D98289] py-3">
-          <div className="mx-auto flex w-max items-center justify-center gap-7 whitespace-nowrap px-4 text-xs font-bold tracking-[0.14em] text-[#70463F]">
-            {[...RIBBON_ITEMS, ...RIBBON_ITEMS].map((label, idx) => (
-              <span key={idx} className="inline-flex items-center gap-7">
-                <span>{label}</span>
-                <span aria-hidden="true">&#10022;</span>
-              </span>
-            ))}
+          <div className="animate-marquee items-center gap-7 whitespace-nowrap px-4 text-xs font-bold tracking-[0.14em] text-[#70463F]">
+            {[...RIBBON_ITEMS, ...RIBBON_ITEMS, ...RIBBON_ITEMS].map(
+              (label, idx) => (
+                <span key={idx} className="inline-flex items-center gap-7">
+                  <span>{label}</span>
+                  <span aria-hidden="true">&#10022;</span>
+                </span>
+              )
+            )}
           </div>
         </div>
 
         {/* Main Editorial Flow Container */}
         <main className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-4 py-12 sm:px-6 lg:gap-14 lg:py-14">
           {/* Section 3: Quick Ingredient Check Card */}
-          <DashboardQuickCheck />
+          <RevealOnScroll>
+            <DashboardQuickCheck />
+          </RevealOnScroll>
 
-          <WavyDivider className="h-4 w-full" />
+          <RevealOnScroll>
+            <WavyDivider className="h-4 w-full" />
+          </RevealOnScroll>
 
           {/* Section 4: Fresh from the Chefora journal (3-Card Spread) */}
-          <DashboardRecipeShowcase initialRecipes={recipes} />
+          <RevealOnScroll delayMs={60}>
+            <DashboardRecipeShowcase initialRecipes={recipes} />
+          </RevealOnScroll>
 
           {/* Section 5: Authenticated Kitchen Profile Snapshot */}
           {me && (
@@ -337,10 +353,13 @@ async function DashboardContent() {
             </section>
           )}
 
-          <WavyDivider className="h-4 w-full" />
+          <RevealOnScroll>
+            <WavyDivider className="h-4 w-full" />
+          </RevealOnScroll>
 
           {/* Section 6: SIMPLE BY DESIGN / How Chefora works (01, 02, 03) */}
-          <section className="space-y-8">
+          <RevealOnScroll>
+            <section className="space-y-8">
             <div className="space-y-2 text-center">
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#70463F]/75">
                 Simple by design
@@ -472,9 +491,11 @@ async function DashboardContent() {
               </div>
             </div>
           </section>
+          </RevealOnScroll>
 
           {/* Section 7: Full-Width Strawberry Blush Pink CTA Banner */}
-          <section className="rounded-3xl border-[1.5px] border-[#70463F] bg-[#D98289] px-6 py-12 text-center text-[#70463F] shadow-[4px_5px_0_#70463F] sm:px-12 sm:py-14">
+          <RevealOnScroll delayMs={80}>
+            <section className="rounded-3xl border-[1.5px] border-[#70463F] bg-[#D98289] px-6 py-12 text-center text-[#70463F] shadow-[4px_5px_0_#70463F] sm:px-12 sm:py-14">
             <div className="mx-auto max-w-2xl space-y-5">
               <span className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-full border-[1.5px] border-[#70463F] bg-white">
                 <svg
@@ -519,6 +540,7 @@ async function DashboardContent() {
               </div>
             </div>
           </section>
+          </RevealOnScroll>
         </main>
       </div>
 

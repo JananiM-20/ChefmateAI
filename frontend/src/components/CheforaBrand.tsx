@@ -215,8 +215,10 @@ export function WavyDivider({ className = "w-full h-4" }: { className?: string }
 
 export function BrushUnderline({
   className = "w-full h-3",
+  animate = false,
 }: {
   className?: string;
+  animate?: boolean;
 }) {
   return (
     <svg
@@ -231,6 +233,7 @@ export function BrushUnderline({
         stroke="#D98289"
         strokeWidth="6"
         strokeLinecap="round"
+        className={animate ? "animate-brush-draw" : undefined}
       />
     </svg>
   );
@@ -240,17 +243,17 @@ export function CheforaBrandMark({ href = "/" }: { href?: string }) {
   return (
     <Link
       href={href}
-      className="group inline-flex items-center gap-2.5 text-[#70463F] focus:outline-none"
+      className="group inline-flex min-w-0 items-center gap-2 text-[#70463F] focus:outline-none sm:gap-2.5"
     >
-      <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border-[1.5px] border-[#70463F] bg-white shadow-[2px_2px_0_#70463F] transition-transform duration-200 group-hover:-rotate-3">
-        <ChefCapLogo className="h-7 w-7" />
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-[#70463F] bg-white shadow-[2px_3px_0_#70463F] transition-transform duration-200 group-hover:-rotate-3 sm:h-11 sm:w-11">
+        <ChefCapLogo className="h-7 w-7 sm:h-8 sm:w-8" />
       </span>
-      <span className="flex flex-col leading-none">
-        <span className="font-display text-xl font-bold tracking-tight text-[#70463F]">
+      <span className="flex min-w-0 flex-col leading-none">
+        <span className="font-display text-lg font-bold tracking-tight text-[#70463F] sm:text-[1.35rem]">
           Chefora
         </span>
-        <span className="font-hand text-xs font-bold text-[#70463F]/80">
-          cooking journal
+        <span className="truncate font-hand text-[12px] font-bold text-[#70463F]/85 sm:text-[13px]">
+          A little joy, served daily.
         </span>
       </span>
     </Link>
@@ -264,8 +267,8 @@ export function CheforaFooter() {
         <div className="flex items-center gap-2">
           <ChefCapLogo className="h-6 w-6" />
           <span className="font-display text-sm font-bold">Chefora</span>
-          <span className="text-[#70463F]/75">
-            &middot; Made for warm, everyday kitchens
+          <span className="font-hand text-sm font-bold text-[#70463F]/85">
+            &middot; A little joy, served daily.
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-4 font-semibold">

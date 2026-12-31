@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CheforaCookingLoader } from "@/components/CheforaCookingLoader";
 import { RecipeCard } from "@/components/RecipeCard";
 import { fetchRecipe, type RecipeData } from "@/lib/api/recipes";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -43,9 +44,11 @@ export function RecipeDetailClient({ recipeId }: { recipeId: string }) {
 
   if (loading) {
     return (
-      <div className="journal-card rounded-3xl p-8 text-sm text-[#70463F]/80">
-        Loading recipe...
-      </div>
+      <CheforaCookingLoader
+        variant="pot"
+        title="Something delicious is plating..."
+        subtitle="Loading ingredients, cooking steps, and USDA nutrition."
+      />
     );
   }
 

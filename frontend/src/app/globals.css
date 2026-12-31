@@ -24,6 +24,7 @@ body {
   color: var(--ink);
   font-family: var(--font-jakarta), Arial, Helvetica, sans-serif;
   color-scheme: light;
+  overflow-x: clip;
 }
 
 body {
@@ -54,11 +55,43 @@ textarea::placeholder {
   color: rgba(112, 70, 63, 0.52);
 }
 
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #70463f;
+  outline-offset: 2px;
+}
+
 /* Tactile Stitch / Webflow card surface with solid cocoa offset shadow */
 .journal-card {
   background-color: #ffffff;
   border: 1.5px solid #70463f;
   box-shadow: 3px 4px 0 #70463f;
+}
+
+.journal-card-interactive {
+  background-color: #ffffff;
+  border: 1.5px solid #70463f;
+  box-shadow: 3px 4px 0 #70463f;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.journal-card-interactive:hover {
+  transform: translate(-1px, -3px);
+  box-shadow: 5px 7px 0 #70463f;
+}
+
+.card-photo-zoom {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .card-photo-zoom,
+.journal-card-interactive:hover .card-photo-zoom {
+  transform: scale(1.045);
 }
 
 .journal-inset {
@@ -71,17 +104,20 @@ textarea::placeholder {
   color: #70463f;
   border: 1.5px solid #70463f;
   box-shadow: 2px 3px 0 #70463f;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease;
 }
 
 .stitch-btn-primary:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 4px 0 #70463F;
+  transform: translate(-1px, -2px);
+  box-shadow: 3px 5px 0 #70463f;
 }
 
 .stitch-btn-primary:active:not(:disabled) {
   transform: translate(1px, 1px);
-  box-shadow: 1px 2px 0 #70463F;
+  box-shadow: 1px 2px 0 #70463f;
 }
 
 .stitch-btn-secondary {
@@ -89,13 +125,59 @@ textarea::placeholder {
   color: #70463f;
   border: 1.5px solid #70463f;
   box-shadow: 2px 3px 0 #70463f;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease;
 }
 
 .stitch-btn-secondary:hover:not(:disabled) {
   background-color: #fff5e9;
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 4px 0 #70463f;
+  transform: translate(-1px, -2px);
+  box-shadow: 3px 5px 0 #70463f;
+}
+
+.stitch-btn-secondary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 2px 0 #70463f;
+}
+
+.nav-link-underline {
+  position: relative;
+}
+
+.nav-link-underline::after {
+  content: "";
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.3rem;
+  height: 2px;
+  border-radius: 9999px;
+  background-color: #d98289;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-link-underline:hover::after,
+.nav-link-underline:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.ingredient-chip {
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.ingredient-chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.ingredient-chip:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 @keyframes gentle-float {
@@ -104,18 +186,89 @@ textarea::placeholder {
     transform: translateY(0px) rotate(-2deg);
   }
   50% {
-    transform: translateY(-5px) rotate(2deg);
+    transform: translateY(-6px) rotate(2deg);
+  }
+}
+
+@keyframes sparkle-twinkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.14) rotate(12deg);
+    opacity: 1;
+  }
+}
+
+@keyframes brush-draw {
+  from {
+    stroke-dashoffset: 210;
+  }
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
 @keyframes fade-up-soft {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.32);
+  }
+  70% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes steam-rise {
+  0% {
+    transform: translateY(4px) scaleY(0.85);
+    opacity: 0;
+  }
+  45% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-9px) scaleY(1.05);
+    opacity: 0;
+  }
+}
+
+@keyframes whisk-sway {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes dropdown-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -129,11 +282,57 @@ textarea::placeholder {
 }
 
 .animate-gentle-float {
-  animation: gentle-float 5s ease-in-out infinite;
+  animation: gentle-float 5.5s ease-in-out infinite;
+}
+
+.animate-sparkle-twinkle {
+  animation: sparkle-twinkle 4.2s ease-in-out infinite;
+}
+
+.animate-brush-draw {
+  stroke-dasharray: 210;
+  animation: brush-draw 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
 }
 
 .animate-fade-up {
-  animation: fade-up-soft 0.35s ease-out both;
+  animation: fade-up-soft 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-stagger-1 {
+  animation: fade-up-soft 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+.animate-stagger-2 {
+  animation: fade-up-soft 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+.animate-stagger-3 {
+  animation: fade-up-soft 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both;
+}
+
+.animate-heart-pop {
+  animation: heart-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-steam-1 {
+  animation: steam-rise 1.9s ease-in-out infinite;
+}
+
+.animate-steam-2 {
+  animation: steam-rise 1.9s ease-in-out 0.5s infinite;
+}
+
+.animate-steam-3 {
+  animation: steam-rise 1.9s ease-in-out 1s infinite;
+}
+
+.animate-whisk-sway {
+  transform-origin: bottom center;
+  animation: whisk-sway 1.4s ease-in-out infinite;
+}
+
+.animate-dropdown-enter {
+  animation: dropdown-enter 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-marquee {
@@ -146,16 +345,55 @@ textarea::placeholder {
   animation-play-state: paused;
 }
 
+.reveal-section {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal-section.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-gentle-float,
+  .animate-sparkle-twinkle,
+  .animate-brush-draw,
   .animate-fade-up,
+  .animate-stagger-1,
+  .animate-stagger-2,
+  .animate-stagger-3,
+  .animate-heart-pop,
+  .animate-steam-1,
+  .animate-steam-2,
+  .animate-steam-3,
+  .animate-whisk-sway,
+  .animate-dropdown-enter,
   .animate-marquee {
     animation: none !important;
     transition: none !important;
   }
 
+  .animate-brush-draw {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+
+  .reveal-section {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
   .stitch-btn-primary,
-  .stitch-btn-secondary {
+  .stitch-btn-secondary,
+  .journal-card-interactive,
+  .card-photo-zoom,
+  .nav-link-underline::after,
+  .ingredient-chip {
     transition: none !important;
   }
 

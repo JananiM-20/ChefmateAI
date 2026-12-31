@@ -284,10 +284,34 @@ VALID_RECIPES_BATCH_JSON = """
 """
 
 
+class FakeRecipeImageService:
+    """Offline recipe image stub for deterministic recipe generation tests."""
+
+    def __init__(
+        self,
+        image_url: str | None = "https://www.themealdb.com/images/media/meals/pasta.jpg",
+        error: Exception | None = None,
+    ) -> None:
+        self.image_url = image_url
+        self.error = error
+
+    async def find_recipe_image(
+        self,
+        recipe: GeneratedRecipeOutput,
+        excluded_urls: set[str] | None = None,
+    ) -> str | None:
+        if self.error is not None:
+            raise self.error
+        if self.image_url and self.image_url not in (excluded_urls or set()):
+            return self.image_url
+        return None
+
+
 def build_recipe_test_app(
     fake_completions: FakeGroqRecipeCompletions | None = None,
     groq_api_key: str = "gsk_test_key",
     fake_nutrition: FakeNutritionService | None = None,
+    fake_image_service: FakeRecipeImageService | None = None,
 ) -> tuple[TestClient, InMemoryRecipeRlsStore]:
     settings = Settings(
         _env_file=None,
@@ -306,6 +330,7 @@ def build_recipe_test_app(
             settings=settings, completions_client=fake_completions
         )
     app.state.nutrition_service = fake_nutrition or FakeNutritionService()
+    app.state.recipe_image_service = fake_image_service or FakeRecipeImageService()
     return TestClient(app), store
 
 
@@ -778,3 +803,43 @@ def test_end_to_end_mvp_workflow_integration() -> None:
     assert res_list.status_code == 200
     assert len(res_list.json()["recipes"]) == 1
     assert res_list.json()["recipes"][0]["id"] == selected_recipe["id"]
+
+
+def test_instruction_prompt_budget_and_step_normalization() -> None:
+    fake_ai = FakeGroqRecipeCompletions(VALID_RECIPES_BATCH_JSON)
+    client, _ = build_recipe_test_app(fake_ai)
+    token = make_hs256_token(str(uuid4()))
+
+    res = client.post(
+        "/api/v1/recipes/generate",
+        json={"ingredients": [{"name": "Pasta"}, {"name": "Tomato"}]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 201
+    assert fake_ai.last_kwargs is not None
+    assert fake_ai.last_kwargs["max_tokens"] >= 2400
+
+    system_prompt = fake_ai.last_kwargs["messages"][0]["content"]
+    assert "5 to 8" in system_prompt
+    assert "2 to 4" in system_prompt
+    assert "heat level" in system_prompt
+    assert "visual/texture/aroma" in system_prompt
+    assert "seasoning" in system_prompt
+
+    parsed = GeneratedRecipeOutput(
+        title="Herb Tomato Skillet",
+        description="A warm pantry tomato pasta skillet.",
+        prep_time_minutes=10,
+        cook_time_minutes=20,
+        difficulty="easy",
+        servings=2,
+        ingredients=[{"name": "Tomato", "quantity": 2, "unit": "pieces"}],
+        instructions=[
+            "Step 1: Warm olive oil over medium heat for 1 minute until shimmering.",
+            "2. Add chopped onions and sweat gently until translucent and fragrant.",
+        ],
+    )
+    assert parsed.instructions == [
+        "Warm olive oil over medium heat for 1 minute until shimmering.",
+        "Add chopped onions and sweat gently until translucent and fragrant.",
+    ]

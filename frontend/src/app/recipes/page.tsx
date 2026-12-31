@@ -6,7 +6,7 @@ import { RecipeLibrary } from "@/components/RecipeLibrary";
 import { requireAuthenticatedMe } from "@/lib/supabase/auth-server";
 
 async function RecipesContent() {
-  const { me, backendError } = await requireAuthenticatedMe();
+  const { me, backendError, userEmail } = await requireAuthenticatedMe();
 
   if (me && !me.profile.onboarding_completed) {
     redirect("/onboarding");
@@ -14,7 +14,11 @@ async function RecipesContent() {
 
   return (
     <>
-      <AppNav active="recipes" />
+      <AppNav
+        active="recipes"
+        userName={me?.profile.display_name}
+        userEmail={me?.profile.email ?? userEmail}
+      />
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
         <header className="space-y-1.5">

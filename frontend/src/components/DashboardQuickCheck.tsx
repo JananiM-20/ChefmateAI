@@ -101,7 +101,7 @@ export function DashboardQuickCheck() {
                   type="button"
                   onClick={() => handlePillClick(pill.label)}
                   aria-pressed={selected}
-                  className={`rounded-full border-[1.5px] border-[#70463F] px-3.5 py-1 text-xs font-semibold text-[#70463F] transition-colors ${
+                  className={`ingredient-chip rounded-full border-[1.5px] border-[#70463F] px-3.5 py-1 text-xs font-semibold text-[#70463F] ${
                     selected
                       ? "bg-[#D98289] shadow-[2px_2px_0_#70463F]"
                       : pill.highlight

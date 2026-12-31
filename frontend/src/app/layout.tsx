@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Caveat, Fredoka, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -21,9 +21,23 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
-  title: "Chefora | ChefMate.AI",
+  title: {
+    default: "Chefora — A little joy, served daily.",
+    template: "%s | Chefora",
+  },
   description:
     "Your warm AI cooking journal: scan kitchen ingredients, confirm your pantry, and whisk up tailored recipes with USDA-backed nutrition.",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    apple: "/apple-icon.png",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#FFF5E9",
 };
 
 export default function RootLayout({

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -6,12 +7,18 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException, status
 
 from app.core.security import AuthenticatedUser
-from app.schemas.recipe import GenerateRecipeRequest, RecipeListResponse, RecipeResponse
+from app.schemas.recipe import (
+    GeneratedRecipeOutput,
+    GenerateRecipeRequest,
+    RecipeListResponse,
+    RecipeResponse,
+)
 from app.schemas.scan import ConfirmedIngredientInput
 from app.services.culinary_retriever import CulinaryRetrievalResult, CulinaryRetrieverService
 from app.services.nutrition import NutritionResult, NutritionService
 from app.services.profile_service import ProfileService
 from app.services.recipe_generator import GroqRecipeGeneratorService
+from app.services.recipe_image import RecipeImageService
 
 logger = logging.getLogger(__name__)
 
@@ -58,11 +65,13 @@ class RecipeService:
         generator: GroqRecipeGeneratorService,
         nutrition: NutritionService | None = None,
         retriever: CulinaryRetrieverService | None = None,
+        image_service: RecipeImageService | None = None,
     ) -> None:
         self._store = store
         self._generator = generator
         self._nutrition = nutrition
         self._retriever = retriever
+        self._image_service = image_service
         self._profile_service = ProfileService(store)
 
     async def _resolve_ingredients(
@@ -129,6 +138,7 @@ class RecipeService:
         )
 
         saved_recipes: list[RecipeResponse] = []
+        used_image_urls: set[str] = set()
         for generated in generated_list:
             nutrition = NutritionResult(
                 per_serving=None,
@@ -143,36 +153,162 @@ class RecipeService:
                 except Exception as exc:  # noqa: BLE001 - nutrition lookup must never fail gen
                     logger.warning("Nutrition calculation failed unexpectedly: %s", exc)
 
+            image_url: str | None = None
+            if self._image_service is not None:
+                try:
+                    image_url = await self._image_service.find_recipe_image(
+                        generated, excluded_urls=used_image_urls
+                    )
+                    if image_url:
+                        used_image_urls.add(image_url)
+                except Exception as exc:  # noqa: BLE001 - image lookup must never fail gen
+                    logger.warning("Recipe image lookup failed unexpectedly: %s", exc)
+
             recipe_id = uuid4()
-            row = await self._store.insert_one(
-                "recipes",
-                {
-                    "id": str(recipe_id),
-                    "user_id": str(user.id),
-                    "scan_id": str(scan_id) if scan_id else None,
-                    "title": generated.title,
-                    "description": generated.description,
-                    "servings": generated.servings,
-                    "prep_time_minutes": generated.prep_time_minutes,
-                    "cook_time_minutes": generated.cook_time_minutes,
-                    "difficulty": generated.difficulty,
-                    "ingredients": [item.model_dump() for item in generated.ingredients],
-                    "instructions": generated.instructions,
-                    "missing_ingredients": generated.missing_ingredients,
-                    "substitutions": [sub.model_dump() for sub in generated.substitutions],
-                    "nutrition_per_serving": (
-                        nutrition.per_serving.model_dump() if nutrition.per_serving else None
-                    ),
-                    "nutrition_reliability": nutrition.reliability,
-                    "nutrition_coverage_ratio": nutrition.coverage_ratio,
-                    "rag_source_ids": retrieval.source_ids,
-                    "is_favorite": False,
-                },
-                user_token=user.access_token,
-            )
+            insert_payload: dict[str, Any] = {
+                "id": str(recipe_id),
+                "user_id": str(user.id),
+                "scan_id": str(scan_id) if scan_id else None,
+                "title": generated.title,
+                "description": generated.description,
+                "servings": generated.servings,
+                "prep_time_minutes": generated.prep_time_minutes,
+                "cook_time_minutes": generated.cook_time_minutes,
+                "difficulty": generated.difficulty,
+                "ingredients": [item.model_dump() for item in generated.ingredients],
+                "instructions": generated.instructions,
+                "missing_ingredients": generated.missing_ingredients,
+                "substitutions": [sub.model_dump() for sub in generated.substitutions],
+                "nutrition_per_serving": (
+                    nutrition.per_serving.model_dump() if nutrition.per_serving else None
+                ),
+                "nutrition_reliability": nutrition.reliability,
+                "nutrition_coverage_ratio": nutrition.coverage_ratio,
+                "rag_source_ids": retrieval.source_ids,
+                "image_url": image_url,
+                "is_favorite": False,
+            }
+            try:
+                row = await self._store.insert_one(
+                    "recipes",
+                    insert_payload,
+                    user_token=user.access_token,
+                )
+            except HTTPException as exc:
+                # Backward-compatible fallback if Supabase migration for image_url has not run yet.
+                if (
+                    exc.status_code == status.HTTP_400_BAD_REQUEST
+                    and "image_url" in str(exc.detail)
+                ):
+                    fallback_payload = {
+                        key: val for key, val in insert_payload.items() if key != "image_url"
+                    }
+                    row = await self._store.insert_one(
+                        "recipes",
+                        fallback_payload,
+                        user_token=user.access_token,
+                    )
+                    if image_url:
+                        row = {**row, "image_url": image_url}
+                else:
+                    raise
             saved_recipes.append(RecipeResponse.model_validate(row))
 
         return RecipeListResponse(recipes=saved_recipes)
+
+    async def _backfill_missing_images(
+        self,
+        rows: list[dict[str, Any]],
+        user: AuthenticatedUser,
+        max_lookups: int = 10,
+    ) -> list[dict[str, Any]]:
+        """Safely find and persist matching images for saved recipes lacking image_url."""
+        if self._image_service is None or not rows:
+            return rows
+
+        used_urls = {
+            str(row["image_url"])
+            for row in rows
+            if isinstance(row.get("image_url"), str) and row.get("image_url")
+        }
+        updated_rows = list(rows)
+        targets: list[tuple[int, dict[str, Any], GeneratedRecipeOutput]] = []
+
+        for idx, row in enumerate(updated_rows):
+            if len(targets) >= max_lookups:
+                break
+            if row.get("image_url"):
+                continue
+            try:
+                candidate = GeneratedRecipeOutput.model_validate(
+                    {
+                        "title": row.get("title") or "",
+                        "description": row.get("description") or "Saved recipe",
+                        "prep_time_minutes": row.get("prep_time_minutes") or 0,
+                        "cook_time_minutes": row.get("cook_time_minutes") or 0,
+                        "difficulty": row.get("difficulty") or "medium",
+                        "servings": row.get("servings") or 2,
+                        "ingredients": row.get("ingredients") or [],
+                        "instructions": row.get("instructions") or ["Prepare and serve."],
+                    }
+                )
+                targets.append((idx, row, candidate))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Missing-image backfill skipped for %s: %s", row.get("id"), exc)
+
+        if not targets:
+            return updated_rows
+
+        semaphore = asyncio.Semaphore(4)
+        initial_excluded = frozenset(used_urls)
+
+        async def _resolve_one(
+            candidate: GeneratedRecipeOutput,
+        ) -> str | None:
+            async with semaphore:
+                try:
+                    return await self._image_service.find_recipe_image(  # type: ignore[union-attr]
+                        candidate, excluded_urls=set(initial_excluded)
+                    )
+                except Exception as exc:  # noqa: BLE001 - image backfill must never fail reads
+                    logger.warning("Missing-image lookup skipped: %s", exc)
+                    return None
+
+        resolved_urls = await asyncio.gather(*(_resolve_one(c) for _, _, c in targets))
+
+        for (idx, row, _), image_url in zip(targets, resolved_urls, strict=True):
+            if not image_url or image_url in used_urls:
+                continue
+
+            used_urls.add(image_url)
+            try:
+                persisted = await self._store.update_one(
+                    "recipes",
+                    filters={"id": str(row["id"]), "user_id": str(user.id)},
+                    payload={"image_url": image_url},
+                    user_token=user.access_token,
+                )
+                updated_rows[idx] = persisted or {**row, "image_url": image_url}
+            except HTTPException as exc:
+                if (
+                    exc.status_code == status.HTTP_400_BAD_REQUEST
+                    and "image_url" in str(exc.detail)
+                ):
+                    updated_rows[idx] = {**row, "image_url": image_url}
+                else:
+                    logger.warning(
+                        "Failed to persist backfilled image for recipe %s: %s",
+                        row.get("id"),
+                        exc.detail,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "Unexpected error saving backfilled image for %s: %s",
+                    row.get("id"),
+                    exc,
+                )
+
+        return updated_rows
 
     async def list_recipes(
         self,
@@ -194,6 +330,7 @@ class RecipeService:
             order_by=order_by,
             limit=limit,
         )
+        rows = await self._backfill_missing_images(rows, user, max_lookups=10)
         return RecipeListResponse(
             recipes=[RecipeResponse.model_validate(row) for row in rows]
         )
@@ -210,7 +347,8 @@ class RecipeService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Recipe not found.",
             )
-        return RecipeResponse.model_validate(row)
+        rows = await self._backfill_missing_images([row], user, max_lookups=1)
+        return RecipeResponse.model_validate(rows[0])
 
     async def set_favorite(
         self,

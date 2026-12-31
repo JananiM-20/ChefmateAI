@@ -485,7 +485,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
         <button
           type="submit"
           disabled={saving}
-          className="stitch-btn-primary rounded-full px-6 py-2.5 text-sm disabled:opacity-50"
+          className="stitch-btn-primary min-h-[44px] w-full rounded-full px-6 py-2.5 text-sm font-bold disabled:opacity-50 sm:w-auto"
         >
           {saving
             ? "Saving..."

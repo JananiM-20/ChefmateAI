@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # USDA FoodData Central (configured in Phase 4)
     usda_fdc_api_key: str = ""
 
+    # Optional Recipe Photography (free tier if set; keyless fallbacks always available)
+    pexels_api_key: str = ""
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: Any) -> list[str]:

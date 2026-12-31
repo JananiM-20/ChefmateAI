@@ -22,12 +22,12 @@ _COMPACT_SCHEMA = (
     '"prep_time_minutes":int,"cook_time_minutes":int,'
     '"difficulty":"easy"|"medium"|"hard","servings":int,'
     '"ingredients":[{"name":"string","quantity":number,"unit":"string or null"}],'
-    '"instructions":["step 1","step 2","step 3"],'
+    '"instructions":["2-4 sentence step 1","2-4 sentence step 2","... 5-8 total steps"],'
     '"missing_ingredients":["string"],'
     '"substitutions":[{"original_ingredient":"string","substitute_with":"string"}]}]}'
 )
 
-RECIPE_SYSTEM_PROMPT = f"""You are Chefora, an expert home-cooking chef assistant.
+RECIPE_SYSTEM_PROMPT = f"""You are Chefora, an experienced and encouraging home chef.
 Create 3 GENUINELY DISTINCT, practical, delicious recipe options tailored to the user's
 ingredients and Food Profile.
 
@@ -44,7 +44,14 @@ CRITICAL SAFETY & QUALITY RULES:
    (0-2 items each) and omit optional "notes" fields unless essential.
 5. Include concrete numeric quantities and standard units (g, ml, tbsp, tsp, cup, pieces)
    for every ingredient where possible.
-6. Write 3-4 concise cooking instruction steps per recipe. Do not include nutrition numbers.
+6. Write 5 to 8 practical, beginner-friendly cooking steps per recipe in logical sequence
+   (do not prefix steps with numbers like "Step 1:"). Make each step 2 to 4 clear sentences
+   specific to that dish and using its listed ingredients. Explain exact actions, heat level
+   (e.g., medium-low, medium-high, oven temp) and approximate timing, visual/texture/aroma
+   readiness cues (so the cook knows when to proceed), brief plain-English technique guidance
+   (such as sweating aromatics, simmering gently, roasting, or thickening a sauce), and timed
+   seasoning/flavour adjustments. Avoid storytelling, repetition, or generic vague steps, and
+   do not include nutrition numbers.
 7. Treat any CulinaryDB reference dishes strictly as optional inspiration for ingredient
    pairings and concepts: create original instructions, clearly list missing ingredients,
    and never claim a generated recipe is an exact CulinaryDB recipe or invent dataset IDs."""
@@ -218,7 +225,7 @@ class GroqRecipeGeneratorService:
         create_kwargs: dict[str, Any] = {
             "model": self._settings.groq_recipe_model,
             "response_format": {"type": "json_object"},
-            "max_tokens": 1200,
+            "max_tokens": 2800,
         }
         if "qwen3" in self._settings.groq_recipe_model.lower():
             create_kwargs["reasoning_format"] = "hidden"

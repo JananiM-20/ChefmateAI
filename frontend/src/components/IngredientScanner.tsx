@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { CheforaCookingLoader } from "@/components/CheforaCookingLoader";
 import {
   generateRecipes,
   toggleRecipeFavorite,
@@ -662,7 +663,7 @@ export function IngredientScanner() {
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   onChange={handleFileChange}
-                  className="block w-full cursor-pointer rounded-full border-[1.5px] border-[#70463F] bg-white px-3 py-1.5 text-xs text-[#70463F] file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-[#70463F] file:bg-[#D98289] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#70463F]"
+                  className="block w-full max-w-full cursor-pointer overflow-hidden text-ellipsis rounded-full border-[1.5px] border-[#70463F] bg-white px-3 py-2 text-xs text-[#70463F] file:mr-2.5 file:cursor-pointer file:rounded-full file:border file:border-[#70463F] file:bg-[#D98289] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#70463F]"
                 />
               </div>
             </div>
@@ -680,10 +681,18 @@ export function IngredientScanner() {
           </div>
 
           <div className="space-y-3">
-            <p className="rounded-2xl border border-[#70463F]/30 bg-[#FFF5E9]/80 px-3.5 py-2 text-xs text-[#70463F]/80">
-              Tip: Spread ingredients out in bright kitchen light for the best
-              recognition accuracy.
-            </p>
+            {uploading ? (
+              <CheforaCookingLoader
+                variant="scan"
+                title="Scanning your photo..."
+                subtitle="Spotting ingredients and estimating quantities."
+              />
+            ) : (
+              <p className="rounded-2xl border border-[#70463F]/30 bg-[#FFF5E9]/80 px-3.5 py-2 text-xs text-[#70463F]/80">
+                Tip: Spread ingredients out in bright kitchen light for the best
+                recognition accuracy.
+              </p>
+            )}
             <button
               type="submit"
               disabled={uploading || !selectedFile}
@@ -764,7 +773,7 @@ export function IngredientScanner() {
                     key={staple}
                     type="button"
                     onClick={() => handleQuickAddStaple(staple)}
-                    className="rounded-full border border-[#70463F]/50 bg-[#FFF5E9] px-3 py-1 text-xs font-semibold text-[#70463F] transition-colors hover:border-[#70463F] hover:bg-white"
+                    className="ingredient-chip rounded-full border border-[#70463F]/50 bg-[#FFF5E9] px-3 py-1 text-xs font-semibold text-[#70463F] hover:border-[#70463F] hover:bg-white"
                   >
                     + {staple}
                   </button>
@@ -900,7 +909,7 @@ export function IngredientScanner() {
             {rows.map((row) => (
               <div
                 key={row.key}
-                className="grid grid-cols-1 gap-2.5 rounded-2xl border-[1.5px] border-[#70463F]/40 bg-[#FFF5E9]/75 p-3 sm:grid-cols-12 sm:items-center"
+                className="animate-fade-up grid grid-cols-1 gap-2.5 rounded-2xl border-[1.5px] border-[#70463F]/40 bg-[#FFF5E9]/75 p-3 sm:grid-cols-12 sm:items-center"
               >
                 <input
                   type="text"
@@ -949,13 +958,13 @@ export function IngredientScanner() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#70463F]/20 pt-4">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col gap-3 border-t border-[#70463F]/20 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
             <button
               type="button"
               onClick={handleConfirm}
               disabled={confirming || generating || rows.length === 0}
-              className="stitch-btn-secondary rounded-full px-5 py-2 text-sm disabled:opacity-50"
+              className="stitch-btn-secondary inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-5 py-2 text-sm disabled:opacity-50 sm:w-auto"
             >
               {confirming ? "Saving..." : "Confirm ingredients"}
             </button>
@@ -969,7 +978,7 @@ export function IngredientScanner() {
                 activeScan?.status !== "confirmed" ||
                 hasUnsavedEdits
               }
-              className="stitch-btn-primary rounded-full px-6 py-2 text-sm disabled:opacity-50"
+              className="stitch-btn-primary inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-6 py-2 text-sm font-bold disabled:opacity-50 sm:w-auto"
             >
               {generating ? "Cooking up 3 recipes..." : "Generate 3 Recipes"}
             </button>
@@ -988,6 +997,14 @@ export function IngredientScanner() {
             )
           )}
         </div>
+
+        {generating && (
+          <CheforaCookingLoader
+            variant="pot"
+            title="Something delicious is cooking..."
+            subtitle="Whisking up 3 tailored recipes, CulinaryDB inspirations, and USDA nutrition."
+          />
+        )}
       </section>
 
       {/* 3 Generated Recipe Option Cards */}
@@ -1015,7 +1032,7 @@ export function IngredientScanner() {
           </div>
 
           <div className="grid gap-5 md:grid-cols-3">
-            {generatedRecipes.map((recipe) => {
+            {generatedRecipes.map((recipe, index) => {
               const totalMinutes =
                 (recipe.prep_time_minutes ?? 0) +
                 (recipe.cook_time_minutes ?? 0);
@@ -1028,7 +1045,8 @@ export function IngredientScanner() {
               return (
                 <article
                   key={recipe.id}
-                  className="journal-card flex flex-col justify-between overflow-hidden rounded-3xl transition-transform duration-150 hover:-translate-y-0.5"
+                  style={{ animationDelay: `${index * 90}ms` }}
+                  className="journal-card-interactive animate-fade-up flex flex-col justify-between overflow-hidden rounded-3xl"
                 >
                   <Link
                     href={`/recipes/${recipe.id}`}

@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -9,6 +10,14 @@ from app.schemas.scan import ConfirmedIngredientInput
 
 def _clean_text(value: str) -> str:
     return " ".join(value.strip().split())
+
+
+def _clean_instruction_step(value: str) -> str:
+    cleaned = _clean_text(value)
+    if not cleaned:
+        return ""
+    stripped = re.sub(r"^(?:step\s*)?\d+\s*[).:\-]\s+", "", cleaned, flags=re.IGNORECASE)
+    return stripped or cleaned
 
 
 class RecipeIngredient(BaseModel):
@@ -110,7 +119,7 @@ class GeneratedRecipeOutput(BaseModel):
     @field_validator("instructions")
     @classmethod
     def clean_instructions(cls, steps: list[str]) -> list[str]:
-        cleaned = [_clean_text(step) for step in steps if _clean_text(step)]
+        cleaned = [_clean_instruction_step(step) for step in steps if _clean_instruction_step(step)]
         if not cleaned:
             raise ValueError("At least one cooking instruction step is required.")
         return cleaned
@@ -200,6 +209,7 @@ class RecipeResponse(BaseModel):
     nutrition_reliability: Literal["high", "partial", "unavailable"] = "unavailable"
     nutrition_coverage_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
     rag_source_ids: list[int | str] = Field(default_factory=list)
+    image_url: str | None = Field(default=None, max_length=1000)
     is_favorite: bool
     favorited_at: datetime | None = None
     created_at: datetime

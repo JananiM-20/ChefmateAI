@@ -10,7 +10,7 @@ interface RecipeDetailPageProps {
 }
 
 async function RecipeDetailContent({ params }: RecipeDetailPageProps) {
-  const [{ id }, { me, backendError }] = await Promise.all([
+  const [{ id }, { me, backendError, userEmail }] = await Promise.all([
     params,
     requireAuthenticatedMe(),
   ]);
@@ -21,7 +21,11 @@ async function RecipeDetailContent({ params }: RecipeDetailPageProps) {
 
   return (
     <>
-      <AppNav active="recipes" />
+      <AppNav
+        active="recipes"
+        userName={me?.profile.display_name}
+        userEmail={me?.profile.email ?? userEmail}
+      />
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
         {backendError && (

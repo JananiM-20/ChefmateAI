@@ -14,6 +14,7 @@ from app.schemas.recipe import (
 from app.services.culinary_retriever import CulinaryRetrieverService
 from app.services.nutrition import NutritionService
 from app.services.recipe_generator import GroqRecipeGeneratorService
+from app.services.recipe_image import RecipeImageService
 from app.services.recipe_service import RecipeService
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
@@ -33,8 +34,15 @@ def get_recipe_service(request: Request) -> RecipeService:
     retriever = getattr(request.app.state, "culinary_retriever", None)
     if retriever is None and hasattr(store, "call_rpc"):
         retriever = CulinaryRetrieverService(store=store)
+    image_service = getattr(request.app.state, "recipe_image_service", None) or RecipeImageService(
+        settings=settings
+    )
     return RecipeService(
-        store=store, generator=generator, nutrition=nutrition, retriever=retriever
+        store=store,
+        generator=generator,
+        nutrition=nutrition,
+        retriever=retriever,
+        image_service=image_service,
     )
 
 
