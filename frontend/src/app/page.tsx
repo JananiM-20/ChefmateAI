@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { AuthActionLinks } from "@/components/AuthActionLinks";
-import { BackendStatus } from "@/components/BackendStatus";
 import {
   BrushUnderline,
   CheforaBrandMark,
@@ -474,8 +473,6 @@ export default function Home() {
           </div>
         </section>
         </RevealOnScroll>
-
-        <BackendStatus />
       </main>
 
       <CheforaFooter />
