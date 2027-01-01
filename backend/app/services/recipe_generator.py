@@ -178,6 +178,7 @@ class GroqRecipeGeneratorService:
     ) -> None:
         self._settings = settings
         self._completions_client = completions_client
+        self._groq_client: AsyncGroq | None = None
 
     def _get_completions_client(self) -> GroqChatCompletionsClient:
         if self._completions_client is not None:
@@ -187,7 +188,15 @@ class GroqRecipeGeneratorService:
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Groq API key is not configured on the backend.",
             )
-        return AsyncGroq(api_key=self._settings.groq_api_key, timeout=75.0).chat.completions
+        if self._groq_client is None:
+            self._groq_client = AsyncGroq(api_key=self._settings.groq_api_key, timeout=75.0)
+        return self._groq_client.chat.completions
+
+    async def aclose(self) -> None:
+        """Close the underlying AsyncGroq HTTP client on shutdown."""
+        if self._groq_client is not None:
+            await self._groq_client.close()
+            self._groq_client = None
 
     async def generate_recipes(
         self,

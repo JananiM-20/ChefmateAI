@@ -2,8 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
-from app.core.security import AuthenticatedUser, get_app_settings, get_current_user
-from app.db.supabase_rest import SupabaseRestClient
+from app.core.dependencies import get_shared_supabase_store
+from app.core.security import AuthenticatedUser, get_current_user
 from app.schemas.profile import MeResponse, OnboardingRequest, UpdatePreferencesRequest
 from app.services.profile_service import ProfileService
 
@@ -11,12 +11,8 @@ router = APIRouter(prefix="/me", tags=["profile"])
 
 
 def get_profile_service(request: Request) -> ProfileService:
-    """Resolve ProfileService using app-configured or default Supabase store."""
-    custom_store = getattr(request.app.state, "supabase_store", None)
-    if custom_store is not None:
-        return ProfileService(custom_store)
-    settings = get_app_settings(request)
-    return ProfileService(SupabaseRestClient(settings))
+    """Resolve ProfileService using app-configured or shared Supabase store."""
+    return ProfileService(get_shared_supabase_store(request))
 
 
 CurrentUserDep = Annotated[AuthenticatedUser, Depends(get_current_user)]

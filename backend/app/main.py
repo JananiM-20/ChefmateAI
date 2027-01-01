@@ -1,10 +1,28 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
+from app.core.dependencies import close_shared_resources
 from app.core.exceptions import UnhandledExceptionMiddleware, register_exception_handlers
 from app.core.logging import configure_logging
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Manage clean shutdown of shared HTTP and Groq client pools."""
+    try:
+        yield
+    finally:
+        try:
+            await close_shared_resources(app)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Error closing shared resources during shutdown: %s", exc)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -17,6 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=resolved_settings.app_version,
         docs_url="/docs" if not resolved_settings.is_production else None,
         redoc_url="/redoc" if not resolved_settings.is_production else None,
+        lifespan=lifespan,
     )
     app.state.settings = resolved_settings
 

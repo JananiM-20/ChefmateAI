@@ -3,22 +3,21 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 
-from app.core.security import AuthenticatedUser, get_app_settings, get_current_user
-from app.db.supabase_rest import SupabaseRestClient
+from app.core.dependencies import get_shared_supabase_store, get_shared_vision_service
+from app.core.security import AuthenticatedUser, get_current_user
 from app.schemas.scan import ConfirmIngredientsRequest, ScanListResponse, ScanResponse
 from app.services.image_utils import MAX_IMAGE_BYTES
 from app.services.scan_service import ScanService
-from app.services.vision import GroqVisionService
 
 router = APIRouter(prefix="/scans", tags=["scans"])
 
 
 def get_scan_service(request: Request) -> ScanService:
-    """Resolve ScanService using app-configured or default store and Groq vision."""
-    settings = get_app_settings(request)
-    store = getattr(request.app.state, "supabase_store", None) or SupabaseRestClient(settings)
-    vision = getattr(request.app.state, "vision_service", None) or GroqVisionService(settings)
-    return ScanService(store=store, vision_service=vision)
+    """Resolve ScanService using app-configured or shared store and Groq vision."""
+    return ScanService(
+        store=get_shared_supabase_store(request),
+        vision_service=get_shared_vision_service(request),
+    )
 
 
 CurrentUserDep = Annotated[AuthenticatedUser, Depends(get_current_user)]

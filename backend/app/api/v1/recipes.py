@@ -3,46 +3,34 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
 
-from app.core.security import AuthenticatedUser, get_app_settings, get_current_user
-from app.db.supabase_rest import SupabaseRestClient
+from app.core.dependencies import (
+    get_shared_culinary_retriever,
+    get_shared_nutrition_service,
+    get_shared_recipe_generator,
+    get_shared_recipe_image_service,
+    get_shared_supabase_store,
+)
+from app.core.security import AuthenticatedUser, get_current_user
 from app.schemas.recipe import (
     GenerateRecipeRequest,
     RecipeListResponse,
     RecipeResponse,
     ToggleFavoriteRequest,
 )
-from app.services.culinary_retriever import CulinaryRetrieverService
-from app.services.nutrition import NutritionService
-from app.services.recipe_generator import GroqRecipeGeneratorService
-from app.services.recipe_image import RecipeImageService
 from app.services.recipe_service import RecipeService
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
 
 
 def get_recipe_service(request: Request) -> RecipeService:
-    """Resolve RecipeService using app-configured or default store, generator, and nutrition."""
-    settings = get_app_settings(request)
-    store = getattr(request.app.state, "supabase_store", None) or SupabaseRestClient(settings)
-    generator = getattr(request.app.state, "recipe_generator", None) or GroqRecipeGeneratorService(
-        settings
-    )
-    nutrition = getattr(request.app.state, "nutrition_service", None) or NutritionService(
-        settings=settings,
-        store=store if hasattr(store, "select_one_admin") else None,
-    )
-    retriever = getattr(request.app.state, "culinary_retriever", None)
-    if retriever is None and hasattr(store, "call_rpc"):
-        retriever = CulinaryRetrieverService(store=store)
-    image_service = getattr(request.app.state, "recipe_image_service", None) or RecipeImageService(
-        settings=settings
-    )
+    """Resolve RecipeService using shared app-scoped store, generator, and caches."""
+    store = get_shared_supabase_store(request)
     return RecipeService(
         store=store,
-        generator=generator,
-        nutrition=nutrition,
-        retriever=retriever,
-        image_service=image_service,
+        generator=get_shared_recipe_generator(request),
+        nutrition=get_shared_nutrition_service(request, store),
+        retriever=get_shared_culinary_retriever(request, store),
+        image_service=get_shared_recipe_image_service(request),
     )
 
 

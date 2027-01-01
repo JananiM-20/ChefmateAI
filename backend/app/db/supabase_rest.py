@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Any
 
@@ -8,6 +9,8 @@ from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 
+_HTTP_POOL_LIMITS = httpx.Limits(max_connections=50, max_keepalive_connections=20)
+
 
 class SupabaseRestClient:
     """Async Supabase PostgREST and Storage client using the user's RLS JWT."""
@@ -16,9 +19,44 @@ class SupabaseRestClient:
         self,
         settings: Settings,
         transport: httpx.AsyncBaseTransport | None = None,
+        http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self._settings = settings
         self._transport = transport
+        self._external_client = http_client is not None
+        self._client: httpx.AsyncClient | None = http_client
+        self._client_loop: asyncio.AbstractEventLoop | None = None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        current_loop = asyncio.get_running_loop()
+        if (
+            self._client is not None
+            and not self._client.is_closed
+            and (self._external_client or self._client_loop is current_loop)
+        ):
+            return self._client
+
+        self._client = httpx.AsyncClient(
+            transport=self._transport,
+            limits=_HTTP_POOL_LIMITS,
+            timeout=10.0,
+        )
+        self._client_loop = current_loop
+        self._external_client = False
+        return self._client
+
+    async def aclose(self) -> None:
+        """Close the internally managed HTTP client if bound to the active loop."""
+        if self._external_client or self._client is None or self._client.is_closed:
+            return
+        try:
+            current_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        if self._client_loop is current_loop:
+            await self._client.aclose()
+            self._client = None
+            self._client_loop = None
 
     @property
     def _api_key(self) -> str:
@@ -80,12 +118,13 @@ class SupabaseRestClient:
         }
         if order_by:
             params["order"] = order_by
-        async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
-            response = await client.get(
-                f"{rest_url}/{table}",
-                params=params,
-                headers=self._headers(user_token),
-            )
+        client = self._get_client()
+        response = await client.get(
+            f"{rest_url}/{table}",
+            params=params,
+            headers=self._headers(user_token),
+            timeout=10.0,
+        )
         self._raise_for_upstream_error(response, table)
         return list(response.json())
 
@@ -96,12 +135,13 @@ class SupabaseRestClient:
         user_token: str,
     ) -> dict[str, Any]:
         rest_url = self._rest_url()
-        async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
-            response = await client.post(
-                f"{rest_url}/{table}",
-                json=payload,
-                headers=self._headers(user_token, extra={"Prefer": "return=representation"}),
-            )
+        client = self._get_client()
+        response = await client.post(
+            f"{rest_url}/{table}",
+            json=payload,
+            headers=self._headers(user_token, extra={"Prefer": "return=representation"}),
+            timeout=10.0,
+        )
         self._raise_for_upstream_error(response, table)
         rows = response.json()
         if not rows:
@@ -119,16 +159,17 @@ class SupabaseRestClient:
         user_token: str,
     ) -> dict[str, Any]:
         rest_url = self._rest_url()
-        async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
-            response = await client.post(
-                f"{rest_url}/{table}",
-                params={"on_conflict": on_conflict},
-                json=payload,
-                headers=self._headers(
-                    user_token,
-                    extra={"Prefer": "resolution=merge-duplicates,return=representation"},
-                ),
-            )
+        client = self._get_client()
+        response = await client.post(
+            f"{rest_url}/{table}",
+            params={"on_conflict": on_conflict},
+            json=payload,
+            headers=self._headers(
+                user_token,
+                extra={"Prefer": "resolution=merge-duplicates,return=representation"},
+            ),
+            timeout=10.0,
+        )
         self._raise_for_upstream_error(response, table)
         rows = response.json()
         if not rows:
@@ -154,8 +195,13 @@ class SupabaseRestClient:
             "Authorization": f"Bearer {service_key}",
             "Accept": "application/json",
         }
-        async with httpx.AsyncClient(transport=self._transport, timeout=6.0) as client:
-            response = await client.get(f"{rest_url}/{table}", params=params, headers=headers)
+        client = self._get_client()
+        response = await client.get(
+            f"{rest_url}/{table}",
+            params=params,
+            headers=headers,
+            timeout=6.0,
+        )
         if not response.is_success:
             logger.warning(
                 "Supabase admin select failed on %s (%s)", table, response.status_code
@@ -182,13 +228,14 @@ class SupabaseRestClient:
             "Accept": "application/json",
             "Prefer": "resolution=merge-duplicates,return=representation",
         }
-        async with httpx.AsyncClient(transport=self._transport, timeout=6.0) as client:
-            response = await client.post(
-                f"{rest_url}/{table}",
-                params={"on_conflict": on_conflict},
-                json=payload,
-                headers=headers,
-            )
+        client = self._get_client()
+        response = await client.post(
+            f"{rest_url}/{table}",
+            params={"on_conflict": on_conflict},
+            json=payload,
+            headers=headers,
+            timeout=6.0,
+        )
         if not response.is_success:
             logger.warning(
                 "Supabase admin upsert failed on %s (%s)", table, response.status_code
@@ -224,8 +271,13 @@ class SupabaseRestClient:
             "Authorization": f"Bearer {service_key}",
             "Accept": "application/json",
         }
-        async with httpx.AsyncClient(transport=self._transport, timeout=15.0) as client:
-            response = await client.get(f"{rest_url}/{table}", params=params, headers=headers)
+        client = self._get_client()
+        response = await client.get(
+            f"{rest_url}/{table}",
+            params=params,
+            headers=headers,
+            timeout=15.0,
+        )
         if not response.is_success:
             logger.warning(
                 "Supabase admin select_many failed on %s (%s)", table, response.status_code
@@ -261,8 +313,13 @@ class SupabaseRestClient:
             "Authorization": f"Bearer {service_key}",
             "Accept": "application/json",
         }
-        async with httpx.AsyncClient(transport=self._transport, timeout=20.0) as client:
-            response = await client.get(f"{rest_url}/{table}", params=params, headers=headers)
+        client = self._get_client()
+        response = await client.get(
+            f"{rest_url}/{table}",
+            params=params,
+            headers=headers,
+            timeout=20.0,
+        )
         self._raise_for_upstream_error(response, table)
         return list(response.json())
 
@@ -289,13 +346,14 @@ class SupabaseRestClient:
             "Accept": "application/json",
             "Prefer": "resolution=merge-duplicates,return=minimal",
         }
-        async with httpx.AsyncClient(transport=self._transport, timeout=30.0) as client:
-            response = await client.post(
-                f"{rest_url}/{table}",
-                params={"on_conflict": on_conflict},
-                json=rows,
-                headers=headers,
-            )
+        client = self._get_client()
+        response = await client.post(
+            f"{rest_url}/{table}",
+            params={"on_conflict": on_conflict},
+            json=rows,
+            headers=headers,
+            timeout=30.0,
+        )
         self._raise_for_upstream_error(response, table)
         return len(rows)
 
@@ -308,12 +366,13 @@ class SupabaseRestClient:
     ) -> list[dict[str, Any]]:
         """Invoke a PostgreSQL RPC function via PostgREST under the caller's JWT."""
         rest_url = self._rest_url()
-        async with httpx.AsyncClient(transport=self._transport, timeout=timeout) as client:
-            response = await client.post(
-                f"{rest_url}/rpc/{function_name}",
-                json=payload,
-                headers=self._headers(user_token),
-            )
+        client = self._get_client()
+        response = await client.post(
+            f"{rest_url}/rpc/{function_name}",
+            json=payload,
+            headers=self._headers(user_token),
+            timeout=timeout,
+        )
         self._raise_for_upstream_error(response, f"rpc:{function_name}")
         data = response.json()
         return list(data) if isinstance(data, list) else []
@@ -327,13 +386,14 @@ class SupabaseRestClient:
     ) -> dict[str, Any] | None:
         rest_url = self._rest_url()
         params = {k: f"eq.{v}" for k, v in filters.items()}
-        async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
-            response = await client.patch(
-                f"{rest_url}/{table}",
-                params=params,
-                json=payload,
-                headers=self._headers(user_token, extra={"Prefer": "return=representation"}),
-            )
+        client = self._get_client()
+        response = await client.patch(
+            f"{rest_url}/{table}",
+            params=params,
+            json=payload,
+            headers=self._headers(user_token, extra={"Prefer": "return=representation"}),
+            timeout=10.0,
+        )
         self._raise_for_upstream_error(response, table)
         rows = response.json()
         return rows[0] if rows else None
@@ -348,16 +408,17 @@ class SupabaseRestClient:
     ) -> str:
         storage_url = self._storage_url()
         clean_path = object_path.lstrip("/")
-        async with httpx.AsyncClient(transport=self._transport, timeout=20.0) as client:
-            response = await client.post(
-                f"{storage_url}/object/{bucket}/{clean_path}",
-                content=data,
-                headers=self._headers(
-                    user_token,
-                    content_type=content_type,
-                    extra={"x-upsert": "true"},
-                ),
-            )
+        client = self._get_client()
+        response = await client.post(
+            f"{storage_url}/object/{bucket}/{clean_path}",
+            content=data,
+            headers=self._headers(
+                user_token,
+                content_type=content_type,
+                extra={"x-upsert": "true"},
+            ),
+            timeout=20.0,
+        )
         self._raise_for_upstream_error(response, f"storage:{bucket}")
         return clean_path
 
@@ -370,12 +431,13 @@ class SupabaseRestClient:
     ) -> str:
         storage_url = self._storage_url()
         clean_path = object_path.lstrip("/")
-        async with httpx.AsyncClient(transport=self._transport, timeout=10.0) as client:
-            response = await client.post(
-                f"{storage_url}/object/sign/{bucket}/{clean_path}",
-                json={"expiresIn": expires_in},
-                headers=self._headers(user_token),
-            )
+        client = self._get_client()
+        response = await client.post(
+            f"{storage_url}/object/sign/{bucket}/{clean_path}",
+            json={"expiresIn": expires_in},
+            headers=self._headers(user_token),
+            timeout=10.0,
+        )
         self._raise_for_upstream_error(response, f"storage-sign:{bucket}")
         data = response.json()
         signed_path = data.get("signedURL") or data.get("signedUrl")

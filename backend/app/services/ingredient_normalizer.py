@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from dataclasses import dataclass, field
@@ -284,6 +285,9 @@ class NormalizationReport:
     unmatched: list[str] = field(default_factory=list)
 
 
+MAX_DYNAMIC_ALIASES = 2000
+
+
 class IngredientNormalizer:
     """Normalizes user ingredient inputs to CulinaryDB entity IDs safely and deterministically."""
 
@@ -298,8 +302,18 @@ class IngredientNormalizer:
         self._by_id: dict[int, CulinaryIngredientRecord] = {}
         self._exact_index: dict[str, list[tuple[int, str]]] = {}
         self._sorted_token_index: dict[str, list[int]] = {}
+        self._dynamic_alias_count = 0
+        self._load_lock: asyncio.Lock | None = None
+        self._load_lock_loop: asyncio.AbstractEventLoop | None = None
         if ingredients is not None:
             self._build_index(ingredients, aliases or [])
+
+    def _get_load_lock(self) -> asyncio.Lock:
+        current_loop = asyncio.get_running_loop()
+        if self._load_lock is None or self._load_lock_loop is not current_loop:
+            self._load_lock = asyncio.Lock()
+            self._load_lock_loop = current_loop
+        return self._load_lock
 
     def _add_lookup(self, key: str, entity_id: int, match_type: str) -> None:
         if not key:
@@ -369,32 +383,35 @@ class IngredientNormalizer:
         """Load CulinaryDB ingredient dictionary once from shared reference tables."""
         if self._loaded:
             return bool(self._by_id)
-        if self._store is None:
-            self._loaded = True
-            return False
 
-        try:
-            ing_rows = await self._store.select_many_admin(
-                "culinarydb_ingredients",
-                select=(
-                    "entity_id,canonical_name,normalized_name,category,"
-                    "is_compound,synonyms,constituent_ingredients"
-                ),
-                order_by="entity_id.asc",
-                limit=2000,
-                offset=0,
-            )
-            if not ing_rows:
+        async with self._get_load_lock():
+            if self._loaded:
+                return bool(self._by_id)
+            if self._store is None:
                 self._loaded = True
                 return False
 
-            self._build_index(ing_rows, [])
-            self._loaded = True
-            return bool(self._by_id)
-        except Exception as exc:  # noqa: BLE001 - fail open when CulinaryDB is unavailable
-            logger.warning("Failed to load CulinaryDB ingredients for normalization: %s", exc)
-            self._loaded = True
-            return False
+            try:
+                ing_rows = await self._store.select_many_admin(
+                    "culinarydb_ingredients",
+                    select=(
+                        "entity_id,canonical_name,normalized_name,category,"
+                        "is_compound,synonyms,constituent_ingredients"
+                    ),
+                    order_by="entity_id.asc",
+                    limit=2000,
+                    offset=0,
+                )
+                if not ing_rows:
+                    self._loaded = True
+                    return False
+
+                self._build_index(ing_rows, [])
+                self._loaded = True
+                return bool(self._by_id)
+            except Exception as exc:  # noqa: BLE001 - fail open and allow retry on next request
+                logger.warning("Failed to load CulinaryDB ingredients for normalization: %s", exc)
+                return False
 
     async def _lookup_unmatched_aliases(self, unmatched_names: list[str]) -> None:
         if (
@@ -427,6 +444,8 @@ class IngredientNormalizer:
                 select="normalized_alias,entity_id,alias_source",
             )
             for row in alias_rows:
+                if self._dynamic_alias_count >= MAX_DYNAMIC_ALIASES:
+                    break
                 norm_alias = normalize_ingredient_text(str(row.get("normalized_alias") or ""))
                 raw_eid = row.get("entity_id")
                 if norm_alias and raw_eid is not None and int(raw_eid) in self._by_id:
@@ -436,6 +455,7 @@ class IngredientNormalizer:
                         int(raw_eid),
                         "synonym" if source == "synonym" else "alias",
                     )
+                    self._dynamic_alias_count += 1
         except Exception as exc:  # noqa: BLE001
             logger.debug("Optional alias lookup skipped: %s", exc)
 

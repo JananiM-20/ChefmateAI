@@ -220,9 +220,10 @@ class RecipeService:
         self,
         rows: list[dict[str, Any]],
         user: AuthenticatedUser,
-        max_lookups: int = 10,
+        max_lookups: int = 3,
+        timeout_seconds: float = 4.0,
     ) -> list[dict[str, Any]]:
-        """Safely find and persist matching images for saved recipes lacking image_url."""
+        """Safely find and persist matching images within a bounded time budget."""
         if self._image_service is None or not rows:
             return rows
 
@@ -259,7 +260,7 @@ class RecipeService:
         if not targets:
             return updated_rows
 
-        semaphore = asyncio.Semaphore(4)
+        semaphore = asyncio.Semaphore(3)
         initial_excluded = frozenset(used_urls)
 
         async def _resolve_one(
@@ -274,7 +275,23 @@ class RecipeService:
                     logger.warning("Missing-image lookup skipped: %s", exc)
                     return None
 
-        resolved_urls = await asyncio.gather(*(_resolve_one(c) for _, _, c in targets))
+        tasks = [asyncio.create_task(_resolve_one(c)) for _, _, c in targets]
+        done, pending = await asyncio.wait(tasks, timeout=timeout_seconds)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+
+        resolved_urls: list[str | None] = []
+        for task in tasks:
+            if task in done and not task.cancelled():
+                try:
+                    resolved_urls.append(task.result())
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Missing-image task failed: %s", exc)
+                    resolved_urls.append(None)
+            else:
+                resolved_urls.append(None)
 
         for (idx, row, _), image_url in zip(targets, resolved_urls, strict=True):
             if not image_url or image_url in used_urls:
@@ -330,7 +347,9 @@ class RecipeService:
             order_by=order_by,
             limit=limit,
         )
-        rows = await self._backfill_missing_images(rows, user, max_lookups=10)
+        rows = await self._backfill_missing_images(
+            rows, user, max_lookups=3, timeout_seconds=4.0
+        )
         return RecipeListResponse(
             recipes=[RecipeResponse.model_validate(row) for row in rows]
         )
@@ -347,7 +366,9 @@ class RecipeService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Recipe not found.",
             )
-        rows = await self._backfill_missing_images([row], user, max_lookups=1)
+        rows = await self._backfill_missing_images(
+            [row], user, max_lookups=1, timeout_seconds=4.5
+        )
         return RecipeResponse.model_validate(rows[0])
 
     async def set_favorite(

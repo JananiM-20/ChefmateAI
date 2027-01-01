@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from dataclasses import dataclass
@@ -278,10 +279,46 @@ class RecipeImageService:
         settings: Settings | None = None,
         http_client: httpx.AsyncClient | None = None,
         timeout_seconds: float = 4.5,
+        total_timeout_seconds: float = 6.0,
     ) -> None:
         self._settings = settings
+        self._external_client = http_client is not None
         self._http_client = http_client
+        self._client_loop: asyncio.AbstractEventLoop | None = None
         self._timeout = timeout_seconds
+        self._total_timeout = total_timeout_seconds
+
+    def _get_client(self) -> httpx.AsyncClient:
+        current_loop = asyncio.get_running_loop()
+        if (
+            self._http_client is not None
+            and not self._http_client.is_closed
+            and (self._external_client or self._client_loop is current_loop)
+        ):
+            return self._http_client
+
+        self._http_client = httpx.AsyncClient(
+            timeout=self._timeout,
+            headers={"User-Agent": CHEFORA_USER_AGENT},
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            follow_redirects=True,
+        )
+        self._client_loop = current_loop
+        self._external_client = False
+        return self._http_client
+
+    async def aclose(self) -> None:
+        """Close the internally managed HTTP client if bound to the active loop."""
+        if self._external_client or self._http_client is None or self._http_client.is_closed:
+            return
+        try:
+            current_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        if self._client_loop is current_loop:
+            await self._http_client.aclose()
+            self._http_client = None
+            self._client_loop = None
 
     async def find_recipe_image(
         self,
@@ -301,24 +338,21 @@ class RecipeImageService:
         recipe_all_tokens = title_tokens | ing_tokens
 
         try:
-            if self._http_client is not None:
-                return await self._search_all_sources(
-                    self._http_client,
-                    queries,
-                    recipe,
-                    title_tokens,
-                    recipe_all_tokens,
-                    blocked,
-                )
-
-            async with httpx.AsyncClient(
-                timeout=self._timeout,
-                headers={"User-Agent": CHEFORA_USER_AGENT},
-                follow_redirects=True,
-            ) as client:
-                return await self._search_all_sources(
-                    client, queries, recipe, title_tokens, recipe_all_tokens, blocked
-                )
+            client = self._get_client()
+            search_coro = self._search_all_sources(
+                client,
+                queries,
+                recipe,
+                title_tokens,
+                recipe_all_tokens,
+                blocked,
+            )
+            if self._total_timeout > 0:
+                return await asyncio.wait_for(search_coro, timeout=self._total_timeout)
+            return await search_coro
+        except TimeoutError:
+            logger.info("Recipe image lookup timed out cleanly for %s", recipe.title)
+            return None
         except Exception as exc:  # noqa: BLE001 - image lookup must never break generation
             logger.warning("Recipe image lookup failed safely: %s", exc)
             return None

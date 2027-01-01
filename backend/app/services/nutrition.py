@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from dataclasses import dataclass
@@ -288,6 +289,9 @@ def _extract_usda_per_100g(food: dict[str, Any]) -> dict[str, float] | None:
     }
 
 
+MAX_MEM_CACHE_ENTRIES = 2000
+
+
 class NutritionService:
     """Structured nutrition lookup & per-serving calculation backed by USDA FDC + cache."""
 
@@ -296,11 +300,53 @@ class NutritionService:
         settings: Settings,
         store: NutritionCacheStore | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self._settings = settings
         self._store = store
         self._transport = transport
+        self._external_client = http_client is not None
+        self._client: httpx.AsyncClient | None = http_client
+        self._client_loop: asyncio.AbstractEventLoop | None = None
         self._mem_cache: dict[str, dict[str, float] | None] = {}
+
+    def _get_client(self) -> httpx.AsyncClient:
+        current_loop = asyncio.get_running_loop()
+        if (
+            self._client is not None
+            and not self._client.is_closed
+            and (self._external_client or self._client_loop is current_loop)
+        ):
+            return self._client
+
+        self._client = httpx.AsyncClient(
+            transport=self._transport,
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            timeout=6.0,
+        )
+        self._client_loop = current_loop
+        self._external_client = False
+        return self._client
+
+    async def aclose(self) -> None:
+        """Close the internally managed HTTP client if bound to the active loop."""
+        if self._external_client or self._client is None or self._client.is_closed:
+            return
+        try:
+            current_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        if self._client_loop is current_loop:
+            await self._client.aclose()
+            self._client = None
+            self._client_loop = None
+
+    def _set_mem_cache(self, key: str, value: dict[str, float] | None) -> None:
+        if len(self._mem_cache) >= MAX_MEM_CACHE_ENTRIES and key not in self._mem_cache:
+            # Evict oldest inserted key to keep process memory bounded.
+            oldest_key = next(iter(self._mem_cache))
+            self._mem_cache.pop(oldest_key, None)
+        self._mem_cache[key] = value
 
     async def _lookup_per_100g(
         self,
@@ -327,7 +373,7 @@ class NutritionService:
                         if k in cached["per_100g"]
                     }
                     if len(per_100g) == 5:
-                        self._mem_cache[normalized_name] = per_100g
+                        self._set_mem_cache(normalized_name, per_100g)
                         return per_100g
             except Exception as exc:  # noqa: BLE001
                 logger.warning("nutrition_cache read failed for %s: %s", normalized_name, exc)
@@ -376,7 +422,7 @@ class NutritionService:
             for food in foods:
                 extracted = _extract_usda_per_100g(food)
                 if extracted is not None:
-                    self._mem_cache[normalized_name] = extracted
+                    self._set_mem_cache(normalized_name, extracted)
                     if self._store is not None:
                         try:
                             await self._store.upsert_one_admin(
@@ -396,11 +442,12 @@ class NutritionService:
                             )
                     return extracted
 
+            self._set_mem_cache(normalized_name, None)
+            return None
+
         except (httpx.TimeoutException, httpx.HTTPError, ValueError) as exc:
             logger.warning("USDA lookup failed for %s: %s", normalized_name, exc)
-
-        self._mem_cache[normalized_name] = None
-        return None
+            return None
 
     async def calculate_for_recipe(self, recipe: GeneratedRecipeOutput) -> NutritionResult:
         """Compute deterministic per-serving nutrition and reliability metadata."""
@@ -424,21 +471,21 @@ class NutritionService:
         matched = 0
         state = {"rate_limited": False}
 
-        async with httpx.AsyncClient(transport=self._transport, timeout=6.0) as client:
-            for item in recipe.ingredients:
-                norm_name = normalize_ingredient_name(item.name)
-                grams = estimate_grams(norm_name, item.quantity, item.unit)
-                if grams is None or grams <= 0:
-                    continue
+        client = self._get_client()
+        for item in recipe.ingredients:
+            norm_name = normalize_ingredient_name(item.name)
+            grams = estimate_grams(norm_name, item.quantity, item.unit)
+            if grams is None or grams <= 0:
+                continue
 
-                per_100g = await self._lookup_per_100g(norm_name, client, state)
-                if per_100g is None:
-                    continue
+            per_100g = await self._lookup_per_100g(norm_name, client, state)
+            if per_100g is None:
+                continue
 
-                factor = grams / 100.0
-                for key in totals:
-                    totals[key] += per_100g[key] * factor
-                matched += 1
+            factor = grams / 100.0
+            for key in totals:
+                totals[key] += per_100g[key] * factor
+            matched += 1
 
         coverage = round(matched / total, 3)
         if matched == 0:

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Any, Protocol
 from uuid import UUID, uuid4
@@ -94,7 +95,7 @@ class ScanService:
 
     async def create_scan(self, user: AuthenticatedUser, raw_bytes: bytes) -> ScanResponse:
         """Validate/preprocess photo, upload to private bucket, detect ingredients, and persist."""
-        processed = validate_and_preprocess_image(raw_bytes)
+        processed = await asyncio.to_thread(validate_and_preprocess_image, raw_bytes)
         scan_id = uuid4()
         storage_path = f"{user.id}/{scan_id}.{processed.extension}"
 
