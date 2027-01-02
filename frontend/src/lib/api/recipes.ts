@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from "@/lib/env";
+import { apiRequest } from "@/lib/api/client";
 import type { IngredientItem } from "@/lib/api/scans";
 
 export interface RecipeIngredientItem {
@@ -47,45 +47,20 @@ export interface RecipeData {
   updated_at: string;
 }
 
-interface BackendErrorBody {
-  error?: {
-    code?: string;
-    message?: string;
-  };
-}
-
-async function parseErrorMessage(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as BackendErrorBody;
-    if (body.error?.message) {
-      return body.error.message;
-    }
-  } catch {
-    // Fallback to HTTP status message
-  }
-  return `Request failed (${response.status})`;
-}
-
 export async function generateRecipes(
   accessToken: string,
   payload: { scan_id?: string | null; ingredients?: IngredientItem[] }
 ): Promise<RecipeData[]> {
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/recipes/generate`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
+  const data = await apiRequest<{ recipes?: unknown }>(
+    "/api/v1/recipes/generate",
+    {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-  });
+    { attemptTimeoutMs: 45000, maxTotalTimeoutMs: 45000 }
+  );
 
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
-  }
-
-  const data = (await response.json()) as { recipes?: unknown };
   if (!Array.isArray(data?.recipes) || data.recipes.length === 0) {
     throw new Error(
       "Unexpected response format from recipe generation API. Ensure the backend server is up to date."
@@ -99,71 +74,38 @@ export async function fetchRecipes(
   favoritesOnly = false
 ): Promise<RecipeData[]> {
   const query = favoritesOnly ? "?favorites_only=true" : "";
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/recipes${query}`, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${accessToken}`,
-    },
-    cache: "no-store",
-  });
+  const body = await apiRequest<{ recipes?: unknown }>(
+    `/api/v1/recipes${query}`,
+    {
+      method: "GET",
+      accessToken,
+    }
+  );
 
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
-  }
-
-  const body = (await response.json()) as { recipes?: unknown };
   if (!Array.isArray(body?.recipes)) {
     throw new Error("Unexpected response format from recipe list API.");
   }
   return body.recipes as RecipeData[];
 }
 
-export async function fetchRecipe(
+export function fetchRecipe(
   accessToken: string,
   recipeId: string
 ): Promise<RecipeData> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/v1/recipes/${recipeId}`,
-    {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      cache: "no-store",
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
-  }
-
-  return (await response.json()) as RecipeData;
+  return apiRequest<RecipeData>(`/api/v1/recipes/${recipeId}`, {
+    method: "GET",
+    accessToken,
+  });
 }
 
-export async function toggleRecipeFavorite(
+export function toggleRecipeFavorite(
   accessToken: string,
   recipeId: string,
   isFavorite: boolean
 ): Promise<RecipeData> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/v1/recipes/${recipeId}/favorite`,
-    {
-      method: "PATCH",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({ is_favorite: isFavorite }),
-      cache: "no-store",
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
-  }
-
-  return (await response.json()) as RecipeData;
+  return apiRequest<RecipeData>(`/api/v1/recipes/${recipeId}/favorite`, {
+    method: "PATCH",
+    accessToken,
+    body: JSON.stringify({ is_favorite: isFavorite }),
+  });
 }

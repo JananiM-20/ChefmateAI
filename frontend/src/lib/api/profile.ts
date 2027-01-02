@@ -1,4 +1,12 @@
+import {
+  apiRequest,
+  BackendApiError,
+  isTransientBackendError,
+  type ApiRetryOptions,
+} from "@/lib/api/client";
 import { getApiBaseUrl } from "@/lib/env";
+
+export { BackendApiError, isTransientBackendError, type ApiRetryOptions };
 
 export type SkillLevel = "beginner" | "intermediate" | "advanced";
 
@@ -43,55 +51,68 @@ export interface OnboardingPayload extends UpdatePreferencesPayload {
   display_name: string;
 }
 
-interface BackendErrorBody {
-  error?: {
-    code?: string;
-    message?: string;
-  };
-}
+const inFlightMeRequests = new Map<string, Promise<MeResponse>>();
 
-async function apiRequest<T>(
-  path: string,
+export function fetchMe(
   accessToken: string,
-  options?: RequestInit
-): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
-    ...options,
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-      ...(options?.headers ?? {}),
-    },
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-    try {
-      const errBody = (await response.json()) as BackendErrorBody;
-      if (errBody.error?.message) {
-        message = errBody.error.message;
-      }
-    } catch {
-      // Fall back to status-based message
-    }
-    throw new Error(message);
+  retryOptions?: ApiRetryOptions
+): Promise<MeResponse> {
+  // Custom retry/fetch overrides (e.g. unit tests) bypass shared request deduplication.
+  if (retryOptions) {
+    return apiRequest<MeResponse>(
+      "/api/v1/me",
+      { method: "GET", accessToken },
+      retryOptions
+    );
   }
 
-  return (await response.json()) as T;
+  const dedupeKey = `${getApiBaseUrl()}::${accessToken}`;
+  const existing = inFlightMeRequests.get(dedupeKey);
+  if (existing) {
+    return existing;
+  }
+
+  const requestPromise = apiRequest<MeResponse>("/api/v1/me", {
+    method: "GET",
+    accessToken,
+  }).finally(() => {
+    inFlightMeRequests.delete(dedupeKey);
+  });
+
+  inFlightMeRequests.set(dedupeKey, requestPromise);
+  return requestPromise;
 }
 
-export function fetchMe(accessToken: string): Promise<MeResponse> {
-  return apiRequest<MeResponse>("/api/v1/me", accessToken, { method: "GET" });
+export type OnboardingRecoveryOutcome =
+  | { status: "unauthenticated" }
+  | { status: "already_completed" }
+  | { status: "ready"; me: MeResponse };
+
+export async function attemptOnboardingRecovery(deps: {
+  getAccessToken: () => Promise<string | null>;
+  fetchProfile: (token: string) => Promise<MeResponse>;
+  allowCompleted?: boolean;
+}): Promise<OnboardingRecoveryOutcome> {
+  const accessToken = await deps.getAccessToken();
+  if (!accessToken) {
+    return { status: "unauthenticated" };
+  }
+
+  const freshMe = await deps.fetchProfile(accessToken);
+  if (freshMe.profile.onboarding_completed && !deps.allowCompleted) {
+    return { status: "already_completed" };
+  }
+
+  return { status: "ready", me: freshMe };
 }
 
 export function completeOnboarding(
   accessToken: string,
   payload: OnboardingPayload
 ): Promise<MeResponse> {
-  return apiRequest<MeResponse>("/api/v1/me/onboarding", accessToken, {
+  return apiRequest<MeResponse>("/api/v1/me/onboarding", {
     method: "PUT",
+    accessToken,
     body: JSON.stringify(payload),
   });
 }
@@ -100,8 +121,9 @@ export function updatePreferences(
   accessToken: string,
   payload: UpdatePreferencesPayload
 ): Promise<MeResponse> {
-  return apiRequest<MeResponse>("/api/v1/me/preferences", accessToken, {
+  return apiRequest<MeResponse>("/api/v1/me/preferences", {
     method: "PUT",
+    accessToken,
     body: JSON.stringify(payload),
   });
 }

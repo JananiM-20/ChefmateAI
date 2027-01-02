@@ -1,10 +1,11 @@
 import base64
 import json
 import logging
+import re
 from typing import Any, Protocol
 
 from fastapi import HTTPException, status
-from groq import APIError, APITimeoutError, AsyncGroq
+from groq import APIError, APITimeoutError, AsyncGroq, RateLimitError
 from pydantic import ValidationError
 
 from app.core.config import Settings
@@ -39,6 +40,15 @@ class GroqChatCompletionsClient(Protocol):
     """Protocol matching AsyncGroq().chat.completions for clean testing."""
 
     async def create(self, **kwargs: Any) -> Any: ...
+
+
+def strip_markdown_fences(raw: str) -> str:
+    """Strip optional <think> blocks and markdown ```json ... ``` wrappers."""
+    text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*\r?\n?", "", text, count=1, flags=re.IGNORECASE)
+        text = re.sub(r"\r?\n?```\s*$", "", text, count=1)
+    return text.strip()
 
 
 class GroqVisionService:
@@ -77,29 +87,43 @@ class GroqVisionService:
         encoded = base64.b64encode(image.data).decode("ascii")
         data_url = f"data:{image.content_type};base64,{encoded}"
 
+        create_kwargs: dict[str, Any] = {
+            "model": self._settings.groq_vision_model,
+            "messages": [
+                {"role": "system", "content": VISION_SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "Identify all visible ingredients in this kitchen photo.",
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": data_url},
+                        },
+                    ],
+                },
+            ],
+            "response_format": {"type": "json_object"},
+            "temperature": 0.1,
+            "max_tokens": 1024,
+        }
+        if "qwen3" in self._settings.groq_vision_model.lower():
+            create_kwargs["reasoning_format"] = "hidden"
+            create_kwargs["extra_body"] = {"reasoning_effort": "none"}
+
         try:
-            completion = await completions.create(
-                model=self._settings.groq_vision_model,
-                messages=[
-                    {"role": "system", "content": VISION_SYSTEM_PROMPT},
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": "Identify all visible ingredients in this kitchen photo.",
-                            },
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": data_url},
-                            },
-                        ],
-                    },
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.1,
-                max_tokens=1024,
-            )
+            completion = await completions.create(**create_kwargs)
+        except RateLimitError as exc:
+            logger.warning("Groq Vision rate limited: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Ingredient recognition rate limit reached. "
+                    "Please wait a few seconds and try again."
+                ),
+            ) from exc
         except APITimeoutError as exc:
             logger.warning("Groq Vision request timed out: %s", exc)
             raise HTTPException(
@@ -124,8 +148,9 @@ class GroqVisionService:
                 detail="Ingredient recognition returned an empty response.",
             )
 
+        cleaned = strip_markdown_fences(content)
         try:
-            parsed = json.loads(content)
+            parsed = json.loads(cleaned)
             return VisionDetectionOutput.model_validate(parsed)
         except (json.JSONDecodeError, ValidationError) as exc:
             logger.warning("Invalid structured response from Groq Vision: %s", exc)

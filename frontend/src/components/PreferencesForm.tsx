@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { ChefCapLogo } from "@/components/CheforaBrand";
 import {
   completeOnboarding,
@@ -94,15 +94,22 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
     initialData.preferences.default_servings
   );
 
+  const submittingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submittingRef.current || saving) {
+      return;
+    }
+
+    submittingRef.current = true;
     setError(null);
     setSavedNotice(null);
     setSaving(true);
+    let navigated = false;
 
     try {
       const supabase = createSupabaseBrowserClient();
@@ -113,6 +120,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
 
       if (sessionError || !session?.access_token) {
         setError("Your session expired. Please log in again.");
+        navigated = true;
         router.push("/login");
         return;
       }
@@ -143,6 +151,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
           ...basePayload,
           display_name: trimmedName,
         });
+        navigated = true;
         router.push("/dashboard");
         router.refresh();
         return;
@@ -156,7 +165,10 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
         err instanceof Error ? err.message : "Failed to save preferences."
       );
     } finally {
-      setSaving(false);
+      if (!navigated) {
+        submittingRef.current = false;
+        setSaving(false);
+      }
     }
   }
 
@@ -215,7 +227,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
                 maxLength={80}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-2xl border-[1.5px] border-[#70463F] bg-white px-4 py-2 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
+                className="min-h-[44px] w-full rounded-2xl border-[1.5px] border-[#70463F] bg-white px-4 py-2 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
                 placeholder="How should Chefora address you?"
               />
             </div>
@@ -247,7 +259,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
               return (
                 <label
                   key={option}
-                  className={`cursor-pointer rounded-full border-[1.5px] px-4 py-1.5 text-sm font-medium transition-colors ${
+                  className={`inline-flex min-h-[40px] cursor-pointer items-center rounded-full border-[1.5px] px-4 py-1.5 text-sm font-medium transition-colors focus-within:outline-2 focus-within:outline-[#70463F] focus-within:outline-offset-2 ${
                     checked
                       ? "border-[#70463F] bg-[#D98289] font-semibold text-[#70463F]"
                       : "border-[#70463F]/50 bg-[#FFF5E9]/70 text-[#70463F] hover:border-[#70463F] hover:bg-white"
@@ -290,7 +302,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
               return (
                 <label
                   key={allergy}
-                  className={`cursor-pointer rounded-full border-[1.5px] px-4 py-1.5 text-sm font-medium transition-colors ${
+                  className={`inline-flex min-h-[40px] cursor-pointer items-center rounded-full border-[1.5px] px-4 py-1.5 text-sm font-medium transition-colors focus-within:outline-2 focus-within:outline-[#70463F] focus-within:outline-offset-2 ${
                     checked
                       ? "border-[#70463F] bg-[#D98289] font-semibold text-[#70463F]"
                       : "border-[#70463F]/50 bg-[#FFF5E9]/70 text-[#70463F] hover:border-[#70463F] hover:bg-white"
@@ -322,7 +334,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
               type="text"
               value={customAllergies}
               onChange={(e) => setCustomAllergies(e.target.value)}
-              className="mt-1.5 w-full rounded-2xl border-[1.5px] border-[#70463F]/50 bg-white px-3.5 py-2 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-2xl border-[1.5px] border-[#70463F]/50 bg-white px-3.5 py-2 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
               placeholder="e.g. Mustard, Lupin"
             />
           </div>
@@ -350,7 +362,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
               return (
                 <label
                   key={cuisine}
-                  className={`cursor-pointer rounded-full border-[1.5px] px-4 py-1.5 text-sm font-medium transition-colors ${
+                  className={`inline-flex min-h-[40px] cursor-pointer items-center rounded-full border-[1.5px] px-4 py-1.5 text-sm font-medium transition-colors focus-within:outline-2 focus-within:outline-[#70463F] focus-within:outline-offset-2 ${
                     checked
                       ? "border-[#70463F] bg-[#D98289] font-semibold text-[#70463F]"
                       : "border-[#70463F]/50 bg-[#FFF5E9]/70 text-[#70463F] hover:border-[#70463F] hover:bg-white"
@@ -399,7 +411,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
                 id="skillLevel"
                 value={skillLevel}
                 onChange={(e) => setSkillLevel(e.target.value as SkillLevel)}
-                className="w-full rounded-2xl border-[1.5px] border-[#70463F]/60 bg-white px-3.5 py-2.5 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
+                className="min-h-[44px] w-full rounded-2xl border-[1.5px] border-[#70463F]/60 bg-white px-3.5 py-2.5 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
               >
                 <option value="beginner">Beginner — Simple everyday steps</option>
                 <option value="intermediate">
@@ -423,7 +435,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
                   id="maxCookTime"
                   value={maxCookTime}
                   onChange={(e) => setMaxCookTime(Number(e.target.value))}
-                  className="w-full rounded-2xl border-[1.5px] border-[#70463F]/60 bg-white px-3.5 py-2.5 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-2xl border-[1.5px] border-[#70463F]/60 bg-white px-3.5 py-2.5 text-sm text-[#70463F] focus:border-[#D98289] focus:outline-none"
                 >
                   <option value={15}>15 minutes</option>
                   <option value={30}>30 minutes</option>
@@ -447,7 +459,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
                     onClick={() =>
                       setDefaultServings((prev) => Math.max(1, prev - 1))
                     }
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-base font-bold text-[#70463F] hover:bg-[#FFF5E9]"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full text-base font-bold text-[#70463F] hover:bg-[#FFF5E9]"
                   >
                     &minus;
                   </button>
@@ -470,7 +482,7 @@ export function PreferencesForm({ mode, initialData }: PreferencesFormProps) {
                     onClick={() =>
                       setDefaultServings((prev) => Math.min(20, prev + 1))
                     }
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-base font-bold text-[#70463F] hover:bg-[#FFF5E9]"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full text-base font-bold text-[#70463F] hover:bg-[#FFF5E9]"
                   >
                     +
                   </button>

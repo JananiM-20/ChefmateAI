@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from "@/lib/env";
+import { apiRequest } from "@/lib/api/client";
 
 export interface HealthResponse {
   status: string;
@@ -9,16 +9,8 @@ export interface HealthResponse {
   integrations_configured: Record<string, boolean>;
 }
 
-export async function fetchBackendHealth(): Promise<HealthResponse> {
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/health`, {
+export function fetchBackendHealth(): Promise<HealthResponse> {
+  return apiRequest<HealthResponse>("/api/v1/health", {
     method: "GET",
-    headers: { Accept: "application/json" },
-    cache: "no-store",
   });
-
-  if (!response.ok) {
-    throw new Error(`Health check failed with status ${response.status}`);
-  }
-
-  return (await response.json()) as HealthResponse;
 }

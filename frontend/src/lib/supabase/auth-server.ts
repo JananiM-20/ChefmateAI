@@ -1,11 +1,18 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { fetchMe, type MeResponse } from "@/lib/api/profile";
+import {
+  BackendApiError,
+  fetchMe,
+  isTransientBackendError,
+  type MeResponse,
+} from "@/lib/api/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export interface AuthenticatedMeResult {
   me: MeResponse | null;
   backendError: string | null;
+  backendErrorStatus: number | null;
+  isTransientBackendError: boolean;
   userEmail: string | null;
   accessToken: string | null;
 }
@@ -82,6 +89,8 @@ export async function requireAuthenticatedMe(): Promise<AuthenticatedMeResult> {
     return {
       me,
       backendError: null,
+      backendErrorStatus: null,
+      isTransientBackendError: false,
       userEmail: user.email ?? null,
       accessToken: session.access_token,
     };
@@ -89,6 +98,8 @@ export async function requireAuthenticatedMe(): Promise<AuthenticatedMeResult> {
     return {
       me: null,
       backendError: formatBackendFetchError(err),
+      backendErrorStatus: err instanceof BackendApiError ? err.status : null,
+      isTransientBackendError: isTransientBackendError(err),
       userEmail: user.email ?? null,
       accessToken: session.access_token,
     };

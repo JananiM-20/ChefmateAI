@@ -13,7 +13,7 @@ from app.schemas.recipe import GeneratedRecipeOutput, GeneratedRecipesBatchOutpu
 from app.schemas.scan import ConfirmedIngredientInput
 from app.services.culinary_retriever import CulinaryRecipeCandidate
 from app.services.ingredient_normalizer import expand_allergen_terms
-from app.services.vision import GroqChatCompletionsClient
+from app.services.vision import GroqChatCompletionsClient, strip_markdown_fences
 
 logger = logging.getLogger(__name__)
 
@@ -93,15 +93,6 @@ def find_allergen_conflicts(
         *(sub.substitute_with for sub in recipe.substitutions),
     ]
     return _scan_texts_for_allergens(texts_to_scan, allergies)
-
-
-def strip_markdown_fences(raw: str) -> str:
-    """Strip optional <think> blocks and markdown ```json ... ``` wrappers."""
-    text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL | re.IGNORECASE).strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*\r?\n?", "", text, count=1, flags=re.IGNORECASE)
-        text = re.sub(r"\r?\n?```\s*$", "", text, count=1)
-    return text.strip()
 
 
 def _format_user_prompt(

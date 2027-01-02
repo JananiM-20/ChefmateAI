@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from "@/lib/env";
+import { apiRequest } from "@/lib/api/client";
 
 export interface IngredientItem {
   name: string;
@@ -20,134 +20,67 @@ export interface ScanData {
   updated_at: string;
 }
 
-interface BackendErrorBody {
-  error?: {
-    code?: string;
-    message?: string;
-  };
-}
-
-async function parseErrorMessage(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as BackendErrorBody;
-    if (body.error?.message) {
-      return body.error.message;
-    }
-  } catch {
-    // Fallback to HTTP status message
-  }
-  return `Request failed (${response.status})`;
-}
-
-export async function uploadIngredientPhoto(
+export function uploadIngredientPhoto(
   accessToken: string,
   file: File
 ): Promise<ScanData> {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/scans`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${accessToken}`,
+  return apiRequest<ScanData>(
+    "/api/v1/scans",
+    {
+      method: "POST",
+      accessToken,
+      body: formData,
     },
-    body: formData,
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
-  }
-
-  return (await response.json()) as ScanData;
+    { attemptTimeoutMs: 30000, maxTotalTimeoutMs: 30000 }
+  );
 }
 
-export async function createManualScan(
+export function createManualScan(
   accessToken: string,
   ingredients: IngredientItem[]
 ): Promise<ScanData> {
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/scans/manual`, {
+  return apiRequest<ScanData>("/api/v1/scans/manual", {
     method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-    },
+    accessToken,
     body: JSON.stringify({ ingredients }),
-    cache: "no-store",
   });
-
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
-  }
-
-  return (await response.json()) as ScanData;
 }
 
-export async function fetchRecentScans(accessToken: string): Promise<ScanData[]> {
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/scans?limit=10`, {
+export async function fetchRecentScans(
+  accessToken: string
+): Promise<ScanData[]> {
+  const body = await apiRequest<{ scans?: unknown }>("/api/v1/scans?limit=10", {
     method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${accessToken}`,
-    },
-    cache: "no-store",
+    accessToken,
   });
 
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
-  }
-
-  const body = (await response.json()) as { scans?: unknown };
   if (!Array.isArray(body?.scans)) {
     return [];
   }
   return body.scans as ScanData[];
 }
 
-export async function fetchScan(
+export function fetchScan(
   accessToken: string,
   scanId: string
 ): Promise<ScanData> {
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/scans/${scanId}`, {
+  return apiRequest<ScanData>(`/api/v1/scans/${scanId}`, {
     method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${accessToken}`,
-    },
-    cache: "no-store",
+    accessToken,
   });
-
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
-  }
-
-  return (await response.json()) as ScanData;
 }
 
-export async function confirmScanIngredients(
+export function confirmScanIngredients(
   accessToken: string,
   scanId: string,
   ingredients: IngredientItem[]
 ): Promise<ScanData> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/v1/scans/${scanId}/ingredients`,
-    {
-      method: "PATCH",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({ ingredients }),
-      cache: "no-store",
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
-  }
-
-  return (await response.json()) as ScanData;
+  return apiRequest<ScanData>(`/api/v1/scans/${scanId}/ingredients`, {
+    method: "PATCH",
+    accessToken,
+    body: JSON.stringify({ ingredients }),
+  });
 }

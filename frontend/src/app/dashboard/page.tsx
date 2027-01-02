@@ -11,6 +11,7 @@ import {
 } from "@/components/CheforaBrand";
 import { DashboardQuickCheck } from "@/components/DashboardQuickCheck";
 import { DashboardRecipeShowcase } from "@/components/DashboardRecipeShowcase";
+import { KitchenWakeupBanner } from "@/components/KitchenWakeupBanner";
 import { RevealOnScroll } from "@/components/RevealOnScroll";
 import { fetchRecipes, type RecipeData } from "@/lib/api/recipes";
 import { requireAuthenticatedMe } from "@/lib/supabase/auth-server";
@@ -24,7 +25,7 @@ const RIBBON_ITEMS = [
 ];
 
 async function DashboardContent() {
-  const { me, backendError, userEmail, accessToken } =
+  const { me, backendError, isTransientBackendError, userEmail, accessToken } =
     await requireAuthenticatedMe();
 
   if (me && !me.profile.onboarding_completed) {
@@ -58,9 +59,10 @@ async function DashboardContent() {
       <div className="flex flex-1 flex-col overflow-x-hidden">
         {backendError && (
           <div className="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-6">
-            <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-[#D98289]/25 p-4 text-sm font-medium text-[#70463F]">
-              Could not load profile from FastAPI backend: {backendError}
-            </p>
+            <KitchenWakeupBanner
+              initialError={backendError}
+              isTransient={isTransientBackendError}
+            />
           </div>
         )}
 

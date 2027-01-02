@@ -2,11 +2,13 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AppNav } from "@/components/AppNav";
 import { CheforaFooter } from "@/components/CheforaBrand";
+import { OnboardingRecovery } from "@/components/OnboardingRecovery";
 import { PreferencesForm } from "@/components/PreferencesForm";
 import { requireAuthenticatedMe } from "@/lib/supabase/auth-server";
 
 async function SettingsContent() {
-  const { me, backendError, userEmail } = await requireAuthenticatedMe();
+  const { me, backendError, isTransientBackendError, userEmail } =
+    await requireAuthenticatedMe();
 
   if (me && !me.profile.onboarding_completed) {
     redirect("/onboarding");
@@ -34,13 +36,17 @@ async function SettingsContent() {
           </p>
         </header>
 
-        {backendError && (
-          <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-[#D98289]/25 p-4 text-sm font-medium text-[#70463F]">
-            Backend error: {backendError}
-          </p>
+        {me ? (
+          <PreferencesForm mode="settings" initialData={me} />
+        ) : (
+          <OnboardingRecovery
+            mode="settings"
+            initialError={
+              backendError ?? "Unable to load profile from FastAPI backend."
+            }
+            isTransient={isTransientBackendError}
+          />
         )}
-
-        {me && <PreferencesForm mode="settings" initialData={me} />}
       </main>
 
       <CheforaFooter />

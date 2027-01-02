@@ -7,7 +7,7 @@ import httpx
 import jwt
 import pytest
 from fastapi.testclient import TestClient
-from groq import APITimeoutError
+from groq import APITimeoutError, RateLimitError
 from PIL import Image
 
 from app.core.config import Settings
@@ -536,3 +536,35 @@ def test_mixed_photo_detection_and_manual_ingredients_confirm() -> None:
         "Paneer",
         "Turmeric",
     ]
+
+
+def test_vision_handles_fenced_qwen_output_and_rate_limit() -> None:
+    fenced_response = (
+        "<think>Let me identify the tomatoes.</think>\n"
+        "```json\n"
+        '{"ingredients": [{"name": "Tomato", "quantity": 2, '
+        '"unit": "pieces", "confidence": 0.9}]}\n'
+        "```"
+    )
+    client_ok, _, _ = build_scan_test_app(FakeGroqCompletions(response_text=fenced_response))
+    token = make_hs256_token(str(uuid4()))
+
+    res_ok = client_ok.post(
+        "/api/v1/scans",
+        files={"file": ("veg.jpg", make_test_image("JPEG"), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res_ok.status_code == 201
+    assert res_ok.json()["detected_ingredients"][0]["name"] == "Tomato"
+
+    req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    resp = httpx.Response(429, request=req)
+    client_429, _, _ = build_scan_test_app(
+        FakeGroqCompletions(error=RateLimitError("Rate limit", response=resp, body=None))
+    )
+    res_429 = client_429.post(
+        "/api/v1/scans",
+        files={"file": ("veg.jpg", make_test_image("JPEG"), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res_429.status_code == 429

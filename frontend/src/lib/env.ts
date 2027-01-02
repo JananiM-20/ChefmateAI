@@ -14,13 +14,18 @@ function resolveConfiguredApiBaseUrl(): string {
   const fromAlias = normalizeOriginUrl(process.env.NEXT_PUBLIC_API_URL);
   const configured = fromPrimary || fromAlias;
 
+  const isBrowser = typeof window !== "undefined";
+  const isBrowserLocalhost =
+    isBrowser &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
+
   if (configured) {
-    // Prevent a deployed non-localhost browser session from accidentally calling localhost.
+    // Prevent production server-side requests or non-localhost browser sessions
+    // from accidentally calling localhost.
     if (
       process.env.NODE_ENV === "production" &&
-      typeof window !== "undefined" &&
-      window.location.hostname !== "localhost" &&
-      window.location.hostname !== "127.0.0.1" &&
+      !isBrowserLocalhost &&
       isLocalhostUrl(configured)
     ) {
       return PRODUCTION_API_FALLBACK;
@@ -49,6 +54,9 @@ export function getApiBaseUrl(): string {
 
   const internalUrl = normalizeOriginUrl(process.env.API_INTERNAL_BASE_URL);
   if (internalUrl) {
+    if (process.env.NODE_ENV === "production" && isLocalhostUrl(internalUrl)) {
+      return resolveConfiguredApiBaseUrl();
+    }
     return internalUrl;
   }
 

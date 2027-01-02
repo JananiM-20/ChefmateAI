@@ -3,10 +3,12 @@ import { Suspense } from "react";
 import { AppNav } from "@/components/AppNav";
 import { CheforaFooter, SparkleDoodle } from "@/components/CheforaBrand";
 import { IngredientScanner } from "@/components/IngredientScanner";
+import { KitchenWakeupBanner } from "@/components/KitchenWakeupBanner";
 import { requireAuthenticatedMe } from "@/lib/supabase/auth-server";
 
 async function ScanContent() {
-  const { me, backendError, userEmail } = await requireAuthenticatedMe();
+  const { me, backendError, isTransientBackendError, userEmail } =
+    await requireAuthenticatedMe();
 
   if (me && !me.profile.onboarding_completed) {
     redirect("/onboarding");
@@ -37,9 +39,10 @@ async function ScanContent() {
         </header>
 
         {backendError && (
-          <p className="rounded-2xl border-[1.5px] border-[#70463F] bg-[#D98289]/25 p-4 text-sm font-medium text-[#70463F]">
-            Backend error: {backendError}
-          </p>
+          <KitchenWakeupBanner
+            initialError={backendError}
+            isTransient={isTransientBackendError}
+          />
         )}
 
         <IngredientScanner />
